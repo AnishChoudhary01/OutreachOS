@@ -1,7 +1,8 @@
 import { DelayedError, Job, Worker } from 'bullmq';
 import { env } from '../config/env.js';
 import { prisma } from '../db.js';
-import { emailQueue, EmailJob } from '../queues/emailQueue.js';
+import { enqueueEmail, EmailJob } from '../queues/emailQueue.js';
+import { hasCanonicalJobId } from '../queues/jobIds.js';
 import { redisConnection } from '../queues/redis.js';
 import { reserveSend } from '../services/rateLimiter.js';
 import { sendEmail } from '../services/mailer.js';
@@ -26,8 +27,16 @@ export async function reconcilePendingJobs() {
   // A processing row means a worker claimed it. After a crash, SMTP may have
   // accepted it already, so never automatically resend this uncertain outcome.
   await prisma.email.updateMany({ where: { status: 'processing' }, data: { status: 'failed', lastError: 'Uncertain SMTP outcome after worker restart; manual review required.' } });
-  const pending = await prisma.email.findMany({ where: { status: 'scheduled' }, take: env.RECONCILIATION_BATCH_SIZE, select: { id: true, scheduledTime: true } });
-  for (const email of pending) await emailQueue.add('send-email', { emailId: email.id }, { jobId: `email:${email.id}`, delay: Math.max(0, email.scheduledTime.getTime() - Date.now()) });
-  return pending.length;
+  const pending = await prisma.email.findMany({ where: { status: 'scheduled' }, take: env.RECONCILIATION_BATCH_SIZE, select: { id: true, scheduledTime: true, bullmqJobId: true } });
+  let reconciled = 0;
+  for (const email of pending) {
+    if (!hasCanonicalJobId(email.id, email.bullmqJobId)) {
+      console.warn('Skipped legacy queue identity; operator review required', { emailId: email.id });
+      continue;
+    }
+    await enqueueEmail(email.id, email.scheduledTime, email.bullmqJobId);
+    reconciled++;
+  }
+  return reconciled;
 }
 export async function startWorker() { await reconcilePendingJobs(); await processIndexOutbox(); const worker = new Worker<EmailJob>(env.QUEUE_NAME, processJob, { connection: redisConnection, concurrency: env.WORKER_CONCURRENCY }); worker.on('failed', async (job, error) => { if (!job || error instanceof DelayedError) return; if (job.attemptsMade >= (job.opts.attempts ?? 1)) await prisma.email.updateMany({ where: { id: job.data.emailId, status: { not: 'sent' } }, data: { status: 'failed', lastError: error.message } }); }); return worker; }

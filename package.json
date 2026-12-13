@@ -10,6 +10,7 @@
     "build:frontend": "vite build --config apps/frontend/vite.config.ts",
     "typecheck:frontend": "tsc -p apps/frontend/tsconfig.json --noEmit",
     "typecheck": "tsc -p tsconfig.json --noEmit",
+    "check:config": "tsx apps/backend/src/config/check.ts",
     "test": "vitest run",
     "test:integration": "set RUN_INTEGRATION_TESTS=true&& vitest run apps/backend/tests/integration.test.ts",
     "prisma:generate": "prisma generate",

@@ -1,6 +1,17 @@
 import { Router } from 'express';
-import { prisma } from '../db.js';
 import { requireAuth } from '../middleware/auth.js';
-const router = Router(); router.use(requireAuth);
-router.get('/', async (req, res, next) => { try { const senders = await prisma.sender.findMany({ where: { ownerId: req.user!.id, active: true }, select: { id: true, name: true, email: true }, orderBy: { email: 'asc' } }); return res.json({ senders }); } catch (e) { next(e); } });
+import { createSender, listSenders } from '../services/senders.js';
+
+const router = Router();
+router.use(requireAuth);
+router.get('/', async (req, res, next) => {
+  try { return res.json({ senders: await listSenders(req.user!.id) }); }
+  catch (error) { next(error); }
+});
+router.post('/', async (req, res, next) => {
+  try {
+    const { sender, created } = await createSender(req.user!.id, req.body);
+    return res.status(created ? 201 : 200).json({ sender, created });
+  } catch (error) { next(error); }
+});
 export { router as senderRouter };

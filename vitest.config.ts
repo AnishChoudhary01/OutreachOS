@@ -1,2 +1,2 @@
 import { defineConfig } from 'vitest/config';
-export default defineConfig({ test: { setupFiles: ['./apps/backend/tests/setup.ts'] } });
+export default defineConfig({ esbuild: { jsx: 'automatic' }, test: { setupFiles: ['./apps/backend/tests/setup.ts'] } });

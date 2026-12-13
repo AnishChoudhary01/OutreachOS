@@ -1,5 +1,9 @@
 # OutreachOS
 
+## Phase 1A status
+
+Core job-ID, environment parsing/loading, and sender-provisioning corrections are implemented. Live delivery is not verified. Follow [the Phase 1A setup and legacy-data guide](docs/phase1a-setup.md) before starting services, applying migrations, or starting a worker. Existing worker recovery remains unsafe across instances and can alter processing records; do not start it against existing data just to test startup.
+
 OutreachOS is a full-stack email scheduling and delivery platform. It uses PostgreSQL as the source of truth, Redis and BullMQ for durable delayed jobs, Ethereal SMTP for test delivery, Google OAuth for authentication, Slack for rate-limit notifications, Elasticsearch for search, and React/Vite for the dashboard.
 
 ## Architecture
@@ -45,7 +49,7 @@ docker compose up -d
 Start Elasticsearch separately if needed:
 
 ```powershell
-docker run --name outreachos-elasticsearch -p 9200:9200 `
+docker run --name outreachos-elasticsearch -p 127.0.0.1:9200:9200 `
   -e discovery.type=single-node `
   -e xpack.security.enabled=false `
   docker.elastic.co/elasticsearch/elasticsearch:8.19.0
@@ -100,7 +104,7 @@ Existing Phase 1 records are assigned to a `legacy-owner` account during the Pha
 
 ## Running the application
 
-Run the API, worker, and frontend in separate terminals:
+After the setup/legacy review and explicit authorization for live processing, run the API, worker, and frontend in separate terminals. API/frontend and sender setup can be checked without starting the worker:
 
 ```powershell
 npm run dev:api
@@ -162,13 +166,14 @@ Content-Type: application/json
 Other endpoints:
 
 - `GET /api/senders`
+- `POST /api/senders` — create an owned logical sender with `{ name, email }`; duplicate active owned addresses return the existing sender
 - `GET /api/emails/scheduled?page=1&limit=25`
 - `GET /api/emails/sent?page=1&limit=25`
 - `GET /api/emails/:id`
 
-Recipients are normalized and deduplicated. BullMQ job IDs are deterministic. PostgreSQL records are written before queue jobs are created, and the worker reconciles pending scheduled records after restart.
+Recipients are normalized and deduplicated. BullMQ job IDs use the shared `email-<encoded-email-id>` helper. Legacy/noncanonical stored IDs require manual review and are never silently replaced. PostgreSQL records are written before queue jobs are created, and the worker reconciles pending scheduled records after restart.
 
-Exactly-once SMTP delivery cannot be guaranteed because SMTP acceptance and PostgreSQL updates cannot share one transaction. If a worker crashes after SMTP acceptance but before recording `sent`, the record is marked for conservative manual review after restart rather than being blindly resent.
+Exactly-once SMTP delivery cannot be guaranteed because SMTP acceptance and PostgreSQL updates cannot share one transaction. Startup currently marks all processing rows failed for manual review, including potentially active work on another worker. The broad SMTP/database/indexing catch can also cause unsafe retry outcomes. These defects remain for the next phase; this behavior is not a safe multi-worker recovery guarantee.
 
 ## Slack integration
 
@@ -218,7 +223,8 @@ The React dashboard provides:
 - Server-backed search and pagination
 - Responsive email tables with loading and empty states
 - CSV/text recipient upload and validation
-- Sender selection
+- Sender selection and authenticated Add sender, including an actionable empty state
+- Multiple logical From identities share one Ethereal SMTP account; independent SMTP accounts are not implemented
 - Scheduling controls for start time, delay, and hourly limits
 - Slack connection status and disconnect controls
 - Protected Bull Board access
@@ -230,6 +236,7 @@ The compose form accepts whitespace-, comma-, and semicolon-separated addresses.
 Backend checks:
 
 ```powershell
+npm run check:config
 npm run lint
 npm run typecheck
 npm run build
@@ -261,7 +268,10 @@ The deterministic test suite covers scheduling validation, recipient normalizati
 
 ## Known limitations
 
-- Live Google OAuth, Slack delivery, Elasticsearch, PostgreSQL, Redis, BullMQ, and Ethereal delivery require external configuration and were not verified in this environment.
+- Live Google OAuth, Slack delivery, Elasticsearch, PostgreSQL, Redis, BullMQ execution, and Ethereal delivery require external configuration and were not verified in this environment. See the setup guide for exact callbacks and credential requirements.
+- Boolean settings accept only literal `true` / `false`. Local SMTP 587 uses `false` with required STARTTLS; production requires secure cookies and HTTPS.
+- Root `.env` is shared by backend/worker and Vite (only `VITE_*` is exposed). Run Prisma/Compose commands from the repository root.
+- Legacy BullMQ identities are preserved and skipped until operator review. Startup reconciliation remains bounded and startup-only. Rate reservations do not guarantee actual SMTP spacing; deferred times and Slack trigger reasons still need correction.
 - The supplied Figma URL was inaccessible through the available inspection tool, so the frontend is a polished approximation rather than a pixel-verified reproduction.
 - Bull Board requires the administrator email allowlist to be configured explicitly.
 - Elasticsearch indexing is eventually consistent and depends on worker startup recovery or manual reindexing.

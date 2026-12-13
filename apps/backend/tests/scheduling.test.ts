@@ -1,5 +1,13 @@
-import { describe, expect, it } from 'vitest';
-import { stableJobId } from '../src/queues/emailQueue.js';
+import { describe, expect, it, vi } from 'vitest';
+import { stableJobId } from '../src/queues/jobIds.js';
+
+// Unit tests must never construct the application's live queue/Redis connection.
+vi.mock('../src/queues/emailQueue.js', () => ({ enqueueEmail: vi.fn() }));
+vi.mock('../src/queues/redis.js', () => ({ redisConnection: {}, newRedisConnection: vi.fn() }));
+vi.mock('../src/db.js', () => ({ prisma: {} }));
+vi.mock('../src/services/mailer.js', () => ({ sendEmail: vi.fn() }));
+vi.mock('../src/services/slack.js', () => ({ notifyRateLimit: vi.fn() }));
+vi.mock('../src/services/search.js', () => ({ indexEmail: vi.fn(), processIndexOutbox: vi.fn() }));
 import { scheduleSchema } from '../src/routes/emails.js';
 import { executionTimes, normalizeRecipients } from '../src/services/scheduling.js';
 import { isTransient } from '../src/workers/emailWorker.js';
@@ -15,7 +23,7 @@ describe('schedule validation', () => {
 describe('scheduling helpers', () => {
   it('deduplicates and normalizes recipients', () => { expect(normalizeRecipients([' A@EXAMPLE.COM ', 'a@example.com', 'b@example.com'])).toEqual(['a@example.com', 'b@example.com']); });
   it('calculates deterministic execution times', () => { const result = executionTimes(new Date('2026-12-20T10:00:00.000Z'), 2000, 3); expect(result.map((d) => d.toISOString())).toEqual(['2026-12-20T10:00:00.000Z', '2026-12-20T10:00:02.000Z', '2026-12-20T10:00:04.000Z']); });
-  it('derives stable BullMQ job IDs', () => { expect(stableJobId('email-123')).toBe('email:email-123'); expect(stableJobId('email-123')).toBe(stableJobId('email-123')); });
+  it('derives stable BullMQ job IDs', () => { expect(stableJobId('email-123')).toBe('email-email-123'); expect(stableJobId('email-123')).toBe(stableJobId('email-123')); });
 });
 
 describe('delivery failure classification', () => {
