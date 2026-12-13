@@ -14,3 +14,5 @@ export async function disconnectSlack(id: string) { await api.delete(`/auth/slac
 
 export async function configureSenderSmtp(id: string, input: { username: string; password: string }) { return (await api.put<{ sender: Sender }>(`/senders/${id}/smtp`, input)).data.sender; }
 export async function configureSenderLimits(id: string, input: { maxEmailsPerHour: number; minDelayMs: number }) { return (await api.patch<{ sender: Sender }>(`/senders/${id}/limits`, input)).data.sender; }
+
+export async function configureSlackChannel(id: string, channelId: string) { await api.patch(`/auth/slack/${id}/channel`, { channelId }); }

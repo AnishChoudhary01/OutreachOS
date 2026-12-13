@@ -43,7 +43,7 @@ export const envSchema = z.object({
   ELASTICSEARCH_URL: z.string().url().default('http://localhost:9200'),
   ELASTICSEARCH_USERNAME: z.string().optional(),
   ELASTICSEARCH_PASSWORD: z.string().optional(),
-  ELASTICSEARCH_INDEX: z.string().min(1).default('outreachos-emails'),
+  ELASTICSEARCH_INDEX: z.string().min(1).default('outreachos-emails-v2'),
   BULL_BOARD_ADMIN_EMAILS: z.string().default(''),
 }).superRefine((config, ctx) => {
   const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });

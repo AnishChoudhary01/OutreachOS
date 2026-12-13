@@ -13,7 +13,7 @@ import { resolveSenderSmtp, type SmtpAccount } from '../services/smtpAccounts.js
 import { sendEmail, type DeliveryResult, type EmailMessage } from '../services/mailer.js';
 import { classifyDeliveryFailure } from '../services/deliveryErrors.js';
 import { claimEmail, finishAttempt, recoverExpiredClaims, terminalStatuses } from '../services/deliveryState.js';
-import { notifyRateLimit } from '../services/slack.js';
+import { notifyRateLimit, captureReservationAlert, persistHourlyNotification } from '../services/slack.js';
 
 export const isTransient = (error: unknown) => classifyDeliveryFailure(error).kind === 'retryable';
 export type ProcessorOptions = {
@@ -63,6 +63,7 @@ export function createEmailProcessor({ db = prisma, deliver = sendEmail, reserve
     const reportLimit = (decision: RateDecision) => {
       if (!['global_hourly', 'sender_hourly', 'campaign_hourly'].includes(decision.reason)) return;
       const event = { reason: decision.reason, ownerId: email!.ownerId, senderId: email!.senderId, campaignId: email!.scheduleId, decision };
+      void persistHourlyNotification(event, db, controller.namespace).catch(() => undefined);
       for (const listener of hourlyLimitEvents.listeners('hourly_limit')) void Promise.resolve().then(() => listener(event)).catch(() => undefined);
       if (onHourlyLimit) void Promise.resolve().then(() => onHourlyLimit(event)).catch(() => undefined);
       else if (decision.reason === 'sender_hourly') void Promise.resolve().then(() => notify(email!.ownerId, email!.sender.email, decision.retryAt)).catch(() => undefined);
@@ -130,6 +131,10 @@ export function createEmailProcessor({ db = prisma, deliver = sendEmail, reserve
         const next = dispersedRetryAt(email.id, quota.retryAt);
         await persistDeferral(db, email.id, next, quota.reason, token, previousStatus);
         return await defer(job, next);
+      }
+      if (!reserve) {
+        try { await captureReservationAlert(db, controller, request, email.ownerId); } catch { /* Durable observation recovery runs separately from SMTP. */ }
+        if (quota.quota.sender >= quota.limits.sender) reportLimit({ ...quota, reason: 'sender_hourly' });
       }
       await heartbeat();
       if (lost) throw new Error('Delivery ownership unavailable before SMTP');

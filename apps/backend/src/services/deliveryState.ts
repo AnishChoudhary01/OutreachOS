@@ -25,6 +25,8 @@ export async function claimEmail(db: PrismaClient, emailId: string, workerId: st
     const claimed = await tx.email.updateMany({ where: { id: emailId, status: { in: ['scheduled', 'retry_wait'] }, scheduledTime: { lte: now }, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] }, data: { status: 'processing', claimToken: token, workerId, claimedAt: now, claimExpiresAt: new Date(now.getTime() + leaseMs), smtpStartedAt: null } });
     if (!claimed.count) return null;
     await tx.deliveryAttempt.create({ data: { id: token, emailId, workerId } });
+    const email = await tx.email.findUniqueOrThrow({ where: { id: emailId }, select: { ownerId: true } });
+    await tx.emailIndexOutbox.create({ data: { userId: email.ownerId, emailId } });
     return token;
   });
 }

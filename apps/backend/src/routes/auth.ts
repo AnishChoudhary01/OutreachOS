@@ -3,9 +3,10 @@ import { randomBytes } from 'node:crypto';
 import { prisma } from '../db.js';
 import { env } from '../config/env.js';
 import { hashToken } from '../services/crypto.js';
+import { consumeSlackState, exchangeSlackCode, saveSlackConnection, changeSlackConnection, publicSlackFields } from '../services/slackConnections.js';
 import { requireAuth } from '../middleware/auth.js';
 
-const router = Router(); const cookie = (token: string, maxAge: number) => `outreachos_session=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=${env.COOKIE_SECURE ? 'None' : 'Lax'}${env.COOKIE_SECURE ? '; Secure' : ''}`; const oauthCookie = (token: string) => `outreachos_oauth_state=${token}; Max-Age=600; Path=/api/auth; HttpOnly; SameSite=${env.COOKIE_SECURE ? 'None' : 'Lax'}${env.COOKIE_SECURE ? '; Secure' : ''}`;
+const router = Router(); const cookie = (token: string, maxAge: number) => `outreachos_session=${token}; Max-Age=${maxAge}; Path=/; HttpOnly; SameSite=${env.COOKIE_SECURE ? 'None' : 'Lax'}${env.COOKIE_SECURE ? '; Secure' : ''}`; const oauthCookie = (token: string) => `outreachos_oauth_state=${token}; Max-Age=${token ? 600 : 0}; Path=/api/auth; HttpOnly; SameSite=${env.COOKIE_SECURE ? 'None' : 'Lax'}${env.COOKIE_SECURE ? '; Secure' : ''}`;
 const requestCookie = (req: { headers: { cookie?: string } }, name: string) => req.headers.cookie?.split(';').map((x) => x.trim()).find((x) => x.startsWith(`${name}=`))?.split('=')[1];
 function configuredGoogle() { if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) throw Object.assign(new Error('Google OAuth is not configured'), { statusCode: 503 }); }
 function configuredSlack() { if (!env.SLACK_CLIENT_ID || !env.SLACK_CLIENT_SECRET || !env.TOKEN_ENCRYPTION_KEY) throw Object.assign(new Error('Slack OAuth or token encryption is not configured'), { statusCode: 503 }); }
@@ -15,7 +16,27 @@ router.get('/google/callback', async (req, res, next) => { try { configuredGoogl
 router.get('/me', requireAuth, (req, res) => res.json({ user: req.user }));
 router.post('/logout', async (req, res, next) => { try { if (req.sessionId) await prisma.session.delete({ where: { id: req.sessionId } }); res.setHeader('Set-Cookie', cookie('', 0)); return res.status(204).send(); } catch (e) { next(e); } });
 router.get('/slack', requireAuth, async (req, res, next) => { try { configuredSlack(); const state = await createOAuthState('slack', req.user!.id); const params = new URLSearchParams({ client_id: env.SLACK_CLIENT_ID!, redirect_uri: env.SLACK_REDIRECT_URI, scope: 'chat:write', state }); res.setHeader('Set-Cookie', oauthCookie(state)); return res.redirect(`https://slack.com/oauth/v2/authorize?${params}`); } catch (e) { next(e); } });
-router.get('/slack/callback', requireAuth, async (req, res, next) => { try { configuredSlack(); const state = String(req.query.state || ''); const code = String(req.query.code || ''); const record = await prisma.oAuthState.findFirst({ where: { stateHash: hashToken(state), provider: 'slack', userId: req.user!.id, expiresAt: { gt: new Date() } } }); if (!code || !record || requestCookie(req, 'outreachos_oauth_state') !== state) return res.status(400).json({ error: 'Invalid or expired OAuth state' }); await prisma.oAuthState.delete({ where: { id: record.id } }); const response = await fetch('https://slack.com/api/oauth.v2.access', { method: 'POST', headers: { 'content-type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ client_id: env.SLACK_CLIENT_ID!, client_secret: env.SLACK_CLIENT_SECRET!, code, redirect_uri: env.SLACK_REDIRECT_URI }) }); const data = await response.json() as { ok?: boolean; access_token?: string; team?: { id: string; name?: string }; bot_user_id?: string }; if (!response.ok || !data.ok || !data.access_token || !data.team?.id) return res.status(401).json({ error: 'Slack authorization failed' }); await prisma.slackConnection.upsert({ where: { userId_teamId: { userId: req.user!.id, teamId: data.team.id } }, update: { encryptedAccessToken: (await import('../services/crypto.js')).encryptSecret(data.access_token), teamName: data.team.name, botUserId: data.bot_user_id, active: true }, create: { userId: req.user!.id, teamId: data.team.id, teamName: data.team.name, botUserId: data.bot_user_id, encryptedAccessToken: (await import('../services/crypto.js')).encryptSecret(data.access_token) } }); res.setHeader('Set-Cookie', oauthCookie('')); return res.redirect(env.FRONTEND_ORIGIN); } catch (e) { next(e); } });
-router.get('/slack/connection', requireAuth, async (req, res, next) => { try { const connections = await prisma.slackConnection.findMany({ where: { userId: req.user!.id, active: true }, select: { id: true, teamId: true, teamName: true, active: true, createdAt: true, updatedAt: true } }); return res.json({ connections }); } catch (e) { next(e); } });
-router.delete('/slack/:id', requireAuth, async (req, res, next) => { try { await prisma.slackConnection.updateMany({ where: { id: String(req.params.id), userId: req.user!.id }, data: { active: false } }); return res.status(204).send(); } catch (e) { next(e); } });
+router.get('/slack/callback', requireAuth, async (req, res, next) => {
+  try {
+    configuredSlack(); const state = String(req.query.state || ''); const code = String(req.query.code || '');
+    const valid = await consumeSlackState(state, requestCookie(req, 'outreachos_oauth_state'), req.user!.id);
+    res.setHeader('Set-Cookie', oauthCookie(''));
+    if (!valid) return res.status(400).json({ error: 'Invalid or expired OAuth state' });
+    if (!code || req.query.error) return res.redirect(`${env.FRONTEND_ORIGIN}/dashboard?slack=denied`);
+    await saveSlackConnection(req.user!.id, await exchangeSlackCode(code));
+    return res.redirect(`${env.FRONTEND_ORIGIN}/dashboard?slack=connected`);
+  } catch { return res.redirect(`${env.FRONTEND_ORIGIN}/dashboard?slack=failed`); }
+});
+router.get('/slack/connection', requireAuth, async (req, res, next) => { try {
+  const connections = await prisma.slackConnection.findMany({ where: { userId: req.user!.id }, select: publicSlackFields, orderBy: { updatedAt: 'desc' } });
+  return res.json({ connections });
+} catch (e) { next(e); } });
+router.patch('/slack/:id/channel', requireAuth, async (req, res, next) => { try {
+  await changeSlackConnection(req.user!.id, String(req.params.id), req.body.channelId);
+  return res.status(204).send();
+} catch (e) { next(e); } });
+router.delete('/slack/:id', requireAuth, async (req, res, next) => { try {
+  await changeSlackConnection(req.user!.id, String(req.params.id), null);
+  return res.status(204).send();
+} catch (e) { next(e); } });
 export { router as authRouter };

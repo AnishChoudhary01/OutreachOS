@@ -212,7 +212,8 @@ describe.skipIf(!enabled)('Phase 2 isolated PostgreSQL/Redis reliability', () =>
   });
   it('records uncertainty if SMTP acceptance is followed by a database commit failure', async () => {
     const result = await schedule(input());
-    worker({ commit: async (...args) => {
+    // Isolate the injected commit failure from incidental host stalls; lease expiry has dedicated coverage.
+    worker({ leaseMs: 10000, commit: async (...args) => {
       if (args[3].status === 'sent') throw new Error('Injected post-acceptance database failure');
       return state.finishAttempt(...args);
     } });
@@ -225,7 +226,7 @@ describe.skipIf(!enabled)('Phase 2 isolated PostgreSQL/Redis reliability', () =>
     const result = await schedule(input()); worker(); await reconcileFactory()(); await until(() => status(result.emails[0].id, 'sent'));
     const search = await import('../src/services/search.js');
     vi.spyOn(search.elastic.indices, 'exists').mockResolvedValue(true);
-    vi.spyOn(search.elastic, 'index').mockRejectedValue(new Error('Injected indexing outage'));
+    vi.spyOn(search.elastic, 'bulk').mockRejectedValue(new Error('Injected indexing outage'));
     await search.processIndexOutbox();
     expect(await status(result.emails[0].id, 'sent')).toBe(true);
     expect(await db.emailIndexOutbox.count({ where: { emailId: result.emails[0].id, processedAt: null } })).toBeGreaterThan(0);

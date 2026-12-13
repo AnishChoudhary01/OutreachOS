@@ -100,7 +100,7 @@ Stop test services without deleting their data:
 docker compose --env-file .env.integration -f docker-compose.integration.yml stop
 ```
 
-Phase 2 replaces the old unsafe integration invocation with a guarded launcher. `npm run test:integration` explicitly loads `.env.integration`, rejects application ports/database/queue names and external credentials, creates a random test-only queue name, and runs only the service-backed suite. This includes controlled restarts of only the integration Compose services and the Phase 3 SMTP/quota tests. Integration Redis uses appendfsync=always. Do not enable `RUN_INTEGRATION_TESTS=true` manually or run parallel integration suites against these shared test services. Queue names and the future Elasticsearch test index have an integration-specific prefix; the Elasticsearch engine itself is shared, so any future index-writing test must target only its dedicated test index.
+Phase 2 replaces the old unsafe integration invocation with a guarded launcher. `npm run test:integration` explicitly loads `.env.integration`, rejects application ports/database/queue names and external credentials, creates a random test-only queue name, and runs only the service-backed suite. This includes controlled restarts of only the integration Compose services and the Phase 3 SMTP/quota tests. Integration Redis uses appendfsync=always. Do not enable `RUN_INTEGRATION_TESTS=true` manually or run parallel integration suites against these shared test services. Queue names and Elasticsearch test indexes have an integration-specific prefix. Phase 4 uses guarded `outreachos-integration-*` indexes on the existing engine; tests create/delete only their own exact index names. The full launcher runs Phase 2, 3 and 4 suites.
 
 Safe unit checks remain:
 
@@ -112,3 +112,5 @@ npm test
 ```
 
 Infrastructure readiness does not resolve SMTP ambiguity, unsafe worker recovery, queue reconciliation, rate limiting, Slack notification behavior, or Elasticsearch indexing consistency. Keep the email worker stopped; do not configure provider credentials or send notifications as part of this setup.
+
+Phase 4 adds continuous indexing and Slack outbox consumers to API/worker lifecycles. See [Phase 4 operations](phase4-integrations.md) before deployment. New migrations remain isolated-only during this assignment.
