@@ -17,7 +17,7 @@ Health checks use PostgreSQL `pg_isready`, Redis PING, and the Elasticsearch clu
 Named volumes are mounted as follows:
 
 - `outreachos_outreachos-postgres` → `/var/lib/postgresql/data` (original volume).
-- `outreachos_outreachos-redis` → `/data` (original volume, Redis AOF enabled).
+- `outreachos_outreachos-redis` → `/data` (original volume, Redis AOF enabled; appendfsync=always staged for deployment).
 - `outreachos_outreachos-elasticsearch` → `/usr/share/elasticsearch/data`.
 
 ## Start, inspect, and stop
@@ -100,7 +100,7 @@ Stop test services without deleting their data:
 docker compose --env-file .env.integration -f docker-compose.integration.yml stop
 ```
 
-Phase 2 replaces the old unsafe integration invocation with a guarded launcher. `npm run test:integration` explicitly loads `.env.integration`, rejects application ports/database/queue names and external credentials, creates a random test-only queue name, and runs only the service-backed suite. This includes controlled restarts of only the integration Compose services. Do not enable `RUN_INTEGRATION_TESTS=true` manually or run parallel integration suites against these shared test services. Queue names and the future Elasticsearch test index have an integration-specific prefix; the Elasticsearch engine itself is shared, so any future index-writing test must target only its dedicated test index.
+Phase 2 replaces the old unsafe integration invocation with a guarded launcher. `npm run test:integration` explicitly loads `.env.integration`, rejects application ports/database/queue names and external credentials, creates a random test-only queue name, and runs only the service-backed suite. This includes controlled restarts of only the integration Compose services and the Phase 3 SMTP/quota tests. Integration Redis uses appendfsync=always. Do not enable `RUN_INTEGRATION_TESTS=true` manually or run parallel integration suites against these shared test services. Queue names and the future Elasticsearch test index have an integration-specific prefix; the Elasticsearch engine itself is shared, so any future index-writing test must target only its dedicated test index.
 
 Safe unit checks remain:
 

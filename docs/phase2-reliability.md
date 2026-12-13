@@ -1,5 +1,7 @@
 # Phase 2: scheduling and delivery reliability
 
+Phase 3 builds on these guarantees; see [the current rate/account policy](phase3-policy.md) for distributed quotas, SMTP gates and encrypted independent accounts.
+
 ## Authority and lifecycle
 
 PostgreSQL is authoritative. A scheduling transaction commits the schedule, emails, one `EmailQueueOutbox` row per email, and indexing intents. No Redis call occurs in the scheduling request transaction. A new request returns HTTP 202 with persisted IDs and a pending queue-handoff message. The client must retry the same logical request/key if its response is lost, rather than inventing another key.

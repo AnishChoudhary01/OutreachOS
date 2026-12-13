@@ -1,10 +1,12 @@
 # OutreachOS
 
-## Phase 2 status
+## Phase 3 status
 
-Scheduling now commits durable queue intent with each email. API/worker processes continuously repair queue handoff, and workers use fenced delivery leases and explicit uncertain outcomes. See [Phase 2 reliability](docs/phase2-reliability.md) for state transitions, recovery, tests, and deployment.
+Distributed sender/global/campaign quotas, durable SMTP spacing gates and encrypted independent Ethereal accounts are implemented. See [Phase 3 policy](docs/phase3-policy.md) for exact accounting, cooldown, retention and account setup.
 
-The Phase 2 migration is staged for the original application database and must not be applied there without approval. Apply/review it before running the updated API or worker. Original application workers were not started during verification. Simulated SMTP tests do not verify actual Ethereal delivery.
+Scheduling commits durable queue intent with each email. API/worker processes continuously repair queue handoff, and workers use fenced delivery leases and explicit uncertain outcomes. See [Phase 2 reliability](docs/phase2-reliability.md) for state transitions, recovery, tests, and deployment.
+
+The Phase 2/3 migrations are staged for the original application database and must not be applied there without approval. Apply/review it before running the updated API or worker. Original application workers were not started during verification. Redis appendfsync=always is also staged in Compose for approved deployment. Simulated SMTP tests do not verify actual Ethereal delivery.
 
 OutreachOS is a full-stack email scheduling and delivery platform. It uses PostgreSQL as the source of truth, Redis and BullMQ for durable delayed jobs, Ethereal SMTP for test delivery, Google OAuth for authentication, Slack for rate-limit notifications, Elasticsearch for search, and React/Vite for the dashboard.
 
@@ -223,7 +225,7 @@ The React dashboard provides:
 - Responsive email tables with loading and empty states
 - CSV/text recipient upload and validation
 - Sender selection and authenticated Add sender, including an actionable empty state
-- Multiple logical From identities share one Ethereal SMTP account; independent SMTP accounts are not implemented
+- Independent Ethereal accounts can be configured per sender with encrypted credentials; legacy identities retain an explicit environment-account mode
 - Scheduling controls for start time, delay, and hourly limits
 - Slack connection status and disconnect controls
 - Protected Bull Board access
@@ -270,7 +272,7 @@ The deterministic test suite covers configuration, scheduling validation, recipi
 - Infrastructure connectivity is checked independently with `npm run check:infra`. Google OAuth, Slack delivery, application Elasticsearch indexing/search, BullMQ execution, and Ethereal delivery still require separate live application verification. See the setup guide for exact callbacks and credential requirements.
 - Boolean settings accept only literal `true` / `false`. Local SMTP 587 uses `false` with required STARTTLS; production requires secure cookies and HTTPS.
 - Root `.env` is shared by backend/worker and Vite (only `VITE_*` is exposed). Run Prisma/Compose commands from the repository root.
-- Legacy queue identities and undocumented attempts remain blocked for manual review. Reconciliation is continuous with bounded batches. Distributed rate reservations, actual SMTP spacing, and Slack trigger accuracy remain Phase 3/4 work.
+- Legacy queue identities and undocumented attempts remain blocked for manual review. Distributed quotas and SMTP spacing use the Phase 3 policy; uncertain sender gates require review. Slack notification delivery and continuous indexing remain Phase 4 work.
 - The supplied Figma URL was inaccessible through the available inspection tool, so the frontend is a polished approximation rather than a pixel-verified reproduction.
 - Bull Board requires the administrator email allowlist to be configured explicitly.
 - Elasticsearch indexing is eventually consistent and depends on worker startup recovery or manual reindexing.

@@ -11,8 +11,9 @@ console.log('Email worker started');
 let closing = false;
 async function shutdown() {
   if (closing) return; closing = true;
+  const reconciliationStopped = reconciler.close();
   await worker.close(); // Drain accepted work and its DB commit before releasing shared resources.
-  await reconciler.close();
+  await reconciliationStopped;
   await emailQueue.close();
   await closeRedisConnections();
   await elastic.close();

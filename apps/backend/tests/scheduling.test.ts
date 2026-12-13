@@ -3,7 +3,7 @@ import { stableJobId } from '../src/queues/jobIds.js';
 
 // Unit tests must never construct the application's live queue/Redis connection.
 vi.mock('../src/queues/emailQueue.js', () => ({ enqueueEmail: vi.fn() }));
-vi.mock('../src/queues/redis.js', () => ({ redisConnection: {}, newRedisConnection: vi.fn() }));
+vi.mock('../src/queues/redis.js', () => ({ redisConnection: {}, producerRedis: {}, newRedisConnection: vi.fn() }));
 vi.mock('../src/db.js', () => ({ prisma: {} }));
 vi.mock('../src/services/mailer.js', () => ({ sendEmail: vi.fn() }));
 vi.mock('../src/services/slack.js', () => ({ notifyRateLimit: vi.fn() }));

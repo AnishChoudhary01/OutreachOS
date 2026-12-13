@@ -6,6 +6,8 @@ import { env } from '../config/env.js';
 import { emailQueue, type EmailJob } from '../queues/emailQueue.js';
 import { hasCanonicalJobId } from '../queues/jobIds.js';
 import { producerRedis } from '../queues/redis.js';
+import { repairSendingState } from './senderGate.js';
+import { rateLimiter } from './rateLimiter.js';
 import { recoverExpiredClaims, terminalStatuses } from './deliveryState.js';
 
 async function bounded<T>(operation: Promise<T>, timeoutMs: number) {
@@ -13,9 +15,11 @@ async function bounded<T>(operation: Promise<T>, timeoutMs: number) {
   try { return await Promise.race([operation, new Promise<never>((_, reject) => { timer = setTimeout(() => reject(new Error('QUEUE_TIMEOUT')), timeoutMs); })]); }
   finally { clearTimeout(timer!); }
 }
-export function createReconciler({ db = prisma, queue = emailQueue, batchSize = env.RECONCILIATION_BATCH_SIZE, recheckMs = env.QUEUE_RECHECK_MS, timeoutMs = 2000, afterInsert }: { db?: PrismaClient; queue?: Queue<EmailJob>; batchSize?: number; recheckMs?: number; timeoutMs?: number; afterInsert?: () => Promise<void> } = {}) {
+export function createReconciler({ db = prisma, queue = emailQueue, batchSize = env.RECONCILIATION_BATCH_SIZE, recheckMs = env.QUEUE_RECHECK_MS, timeoutMs = 2000, afterInsert, signal }: { db?: PrismaClient; queue?: Queue<EmailJob>; batchSize?: number; recheckMs?: number; timeoutMs?: number; afterInsert?: () => Promise<void>; signal?: AbortSignal } = {}) {
   return async function reconcile() {
+    if (signal?.aborted) return { checked: 0, inserted: 0, backfilled: 0 };
     await recoverExpiredClaims(db, batchSize);
+    await repairSendingState(db, rateLimiter, batchSize);
     // The durable relation is the cursor: newly inserted intents leave this query permanently.
     const missing = await db.email.findMany({ where: { status: { in: ['scheduled', 'retry_wait'] }, queueIntent: { is: null } }, orderBy: { id: 'asc' }, take: batchSize, select: { id: true } });
     if (missing.length) await db.emailQueueOutbox.createMany({ data: missing.map((email) => ({ emailId: email.id })), skipDuplicates: true });
@@ -23,6 +27,7 @@ export function createReconciler({ db = prisma, queue = emailQueue, batchSize = 
     const pending = await db.emailQueueOutbox.findMany({ where: { finishedAt: null, blockedReason: null, nextCheckAt: { lte: now }, OR: [{ leaseUntil: null }, { leaseUntil: { lte: now } }] }, orderBy: [{ nextCheckAt: 'asc' }, { emailId: 'asc' }], take: batchSize });
     let checked = 0; let inserted = 0;
     for (const intent of pending) {
+      if (signal?.aborted) break;
       const token = randomUUID(); const leaseUntil = new Date(Date.now() + Math.max(10000, timeoutMs * 3));
       const claim = await db.emailQueueOutbox.updateMany({ where: { emailId: intent.emailId, finishedAt: null, blockedReason: null, nextCheckAt: { lte: new Date() }, OR: [{ leaseUntil: null }, { leaseUntil: { lte: new Date() } }] }, data: { leaseToken: token, leaseUntil, nextCheckAt: leaseUntil } });
       if (!claim.count) continue;
@@ -51,6 +56,7 @@ export function createReconciler({ db = prisma, queue = emailQueue, batchSize = 
         } else {
           const state = await bounded(job.getState(), timeoutMs);
           if (state === 'failed') await bounded(job.retry('failed'), timeoutMs);
+          else if (state === 'delayed' && email.nextAttemptAt) await bounded(job.changeDelay(Math.max(0, Math.max(email.scheduledTime.getTime(), email.nextAttemptAt.getTime()) - Date.now())), timeoutMs);
           else if (state === 'completed' || state === 'unknown') {
             await db.emailQueueOutbox.updateMany({ where, data: { blockedReason: 'QUEUE_TERMINAL_STATE_REQUIRES_REVIEW', leaseToken: null, leaseUntil: null } });
             continue;
@@ -70,7 +76,8 @@ export function createReconciler({ db = prisma, queue = emailQueue, batchSize = 
   };
 }
 export function startQueueReconciler(options: Parameters<typeof createReconciler>[0] = {}, intervalMs = env.RECONCILIATION_INTERVAL_MS) {
-  const reconcile = createReconciler(options);
+  const controller = new AbortController();
+  const reconcile = createReconciler({ ...options, signal: controller.signal });
   let stopping = false; let timer: ReturnType<typeof setTimeout> | undefined; let running: Promise<unknown> = Promise.resolve();
   const tick = () => {
     running = reconcile().catch(() => console.warn('Queue reconciliation unavailable; will retry')).finally(() => {
@@ -78,5 +85,5 @@ export function startQueueReconciler(options: Parameters<typeof createReconciler
     });
   };
   tick();
-  return { async close() { stopping = true; clearTimeout(timer); await running; } };
+  return { async close() { stopping = true; controller.abort(); clearTimeout(timer); await running; } };
 }

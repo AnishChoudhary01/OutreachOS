@@ -12,8 +12,11 @@ export const envSchema = z.object({
   REDIS_PORT: z.coerce.number().int().min(1).max(65535).default(6379),
   REDIS_PASSWORD: z.string().optional(),
   WORKER_CONCURRENCY: z.coerce.number().int().positive().default(5),
-  MIN_DELAY_BETWEEN_EMAILS_MS: z.coerce.number().int().nonnegative().default(2000),
+  MIN_DELAY_BETWEEN_EMAILS_MS: z.coerce.number().int().nonnegative().max(86400000).default(2000),
   MAX_EMAILS_PER_HOUR_PER_SENDER: z.coerce.number().int().positive().default(100),
+  MAX_EMAILS_PER_HOUR_GLOBAL: z.coerce.number().int().positive().max(100000).default(1000),
+  RATE_LIMIT_NAMESPACE: z.string().min(1).default('outreachos:limits:v3'),
+  SMTP_ENCRYPTION_KEY: z.string().optional(),
   QUEUE_NAME: z.string().min(1).refine((value) => !value.includes(':'), 'Queue name must not contain :').default('outreachos-emails'),
   RECONCILIATION_BATCH_SIZE: z.coerce.number().int().positive().default(500),
   RECONCILIATION_INTERVAL_MS: z.coerce.number().int().min(100).default(1000),
@@ -46,6 +49,8 @@ export const envSchema = z.object({
   const issue = (path: string, message: string) => ctx.addIssue({ code: 'custom', path: [path], message });
   if (config.ETHEREAL_PORT === 587 && config.ETHEREAL_SECURE) issue('ETHEREAL_SECURE', 'Port 587 uses STARTTLS; set ETHEREAL_SECURE=false');
   if (config.ETHEREAL_PORT === 465 && !config.ETHEREAL_SECURE) issue('ETHEREAL_SECURE', 'Port 465 uses implicit TLS; set ETHEREAL_SECURE=true');
+  if (config.SMTP_ENCRYPTION_KEY && (config.SMTP_ENCRYPTION_KEY.length < 32 || /replace-with|placeholder/i.test(config.SMTP_ENCRYPTION_KEY))) issue('SMTP_ENCRYPTION_KEY', 'Use a strong independent SMTP encryption key of at least 32 characters');
+  if ((config.ETHEREAL_USER || config.ETHEREAL_PASSWORD) && (config.ETHEREAL_HOST !== 'smtp.ethereal.email' || config.ETHEREAL_PORT !== 587 || config.ETHEREAL_SECURE)) issue('ETHEREAL_HOST', 'Only smtp.ethereal.email:587 with STARTTLS is approved');
   if (config.NODE_ENV === 'production') {
     if (!config.COOKIE_SECURE) issue('COOKIE_SECURE', 'Production requires COOKIE_SECURE=true and HTTPS');
     if (!config.FRONTEND_ORIGIN.startsWith('https://')) issue('FRONTEND_ORIGIN', 'Production frontend must use HTTPS');

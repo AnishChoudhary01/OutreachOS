@@ -86,6 +86,15 @@ model Sender {
   email String @unique
   active Boolean @default(true)
   smtpConfigurationRef String?
+  smtpMode String @default("environment")
+  encryptedSmtpConfig String?
+  maxEmailsPerHour Int?
+  minDelayMs Int @default(0)
+  smtpGateToken String?
+  smtpGateEmailId String?
+  smtpGateDelayMs Int @default(0)
+  lastSmtpFinishedAt DateTime?
+  nextSmtpAt DateTime?
   ownerId String
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -169,8 +178,12 @@ model DeliveryAttempt {
   claimedAt DateTime @default(now())
   smtpStartedAt DateTime?
   finishedAt DateTime?
+  smtpFinishedAt DateTime?
+  quotaPending Boolean @default(false)
+  quotaNamespace String?
   outcome String @default("claimed")
   errorCode String?
   messageId String?
   @@index([emailId, claimedAt])
+  @@index([quotaPending, quotaNamespace])
 }
