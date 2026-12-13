@@ -6,3 +6,7 @@ dist/
 *.log
 coverage/
 prisma/*.db
+
+playwright-report/
+test-results/
+artifacts/phase5/

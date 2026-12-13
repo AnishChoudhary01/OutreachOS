@@ -1,5 +1,69 @@
-import { SlackSettings } from '../components/SlackSettings';
-import { useEffect, useState, useRef } from 'react';
-import { ComposeModal } from '../components/ComposeModal'; import { EmailTable } from '../components/EmailTable'; import { EmptyState, Notice, Spinner } from '../components/ui'; import { listEmails, listSenders, searchEmails } from '../services/api'; import type { Email, Sender } from '../types';
-type Tab = 'scheduled' | 'sent';
-export function Dashboard() { const [tab, setTab] = useState<Tab>('scheduled'); const [emails, setEmails] = useState<Email[]>([]); const [senders, setSenders] = useState<Sender[]>([]); const [page, setPage] = useState(1); const [total, setTotal] = useState(0); const [query, setQuery] = useState(''); const [loading, setLoading] = useState(true); const [error, setError] = useState<string | null>(null); const [compose, setCompose] = useState(false); const loadSequence = useRef(0); const load = async () => { const sequence = ++loadSequence.current; setLoading(true); setError(null); try { const result = query.trim() ? await searchEmails(query.trim(), tab === 'sent' ? 'sent_group' : 'scheduled_group', page) : await listEmails(tab, page); if (sequence !== loadSequence.current) return; setEmails(result.items); setTotal(result.total); } catch (e: any) { if (sequence !== loadSequence.current) return; setError(e?.response?.status === 401 ? 'Your session expired. Please sign in again.' : e?.response?.status === 503 ? 'Search is temporarily unavailable. Try again shortly.' : 'Unable to load emails right now.'); } finally { if (sequence === loadSequence.current) setLoading(false); } }; useEffect(() => { const timer = window.setTimeout(() => void load(), query ? 350 : 0); return () => { window.clearTimeout(timer); loadSequence.current++; }; }, [tab, page, query]); useEffect(() => { listSenders().then(setSenders).catch(() => setSenders([])); }, []); const pages = Math.max(1, Math.ceil(total / 20)); return <><div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-end"><div><p className="text-sm text-muted">Workspace overview</p><h1 className="mt-1 text-3xl font-semibold tracking-tight">Your outreach, in motion.</h1></div><button className="primary" onClick={() => setCompose(true)}>＋ Compose new email</button></div><div className="mt-8 grid gap-4 md:grid-cols-[1fr_340px]"><section className="surface overflow-hidden"><div className="flex flex-col gap-4 border-b border-line px-6 py-5 md:flex-row md:items-center md:justify-between"><div className="flex gap-6"><button onClick={() => { setTab('scheduled'); setPage(1); }} className={`relative pb-1 text-sm font-medium ${tab === 'scheduled' ? 'text-white after:absolute after:-bottom-5 after:left-0 after:right-0 after:h-0.5 after:bg-aqua' : 'text-muted hover:text-white'}`}>Scheduled</button><button onClick={() => { setTab('sent'); setPage(1); }} className={`relative pb-1 text-sm font-medium ${tab === 'sent' ? 'text-white after:absolute after:-bottom-5 after:left-0 after:right-0 after:h-0.5 after:bg-aqua' : 'text-muted hover:text-white'}`}>Sent</button></div><div className="relative"><span className="absolute left-3 top-2.5 text-slate-600">⌕</span><input className="field w-full pl-9 md:w-64" value={query} onChange={(e) => { setQuery(e.target.value); setPage(1); }} placeholder="Search emails" aria-label="Search emails"/></div></div><EmailTable items={emails} loading={loading} error={error}/>{!loading && !error && emails.length > 0 && <div className="flex items-center justify-between border-t border-line px-6 py-4 text-xs text-muted"><span>{total} result{total === 1 ? '' : 's'}</span><div className="flex gap-2"><button className="ghost px-3 py-1.5" disabled={page <= 1} onClick={() => setPage((x) => x - 1)}>Previous</button><span className="px-2 py-2">{page} / {pages}</span><button className="ghost px-3 py-1.5" disabled={page >= pages} onClick={() => setPage((x) => x + 1)}>Next</button></div></div>}</section><aside className="space-y-4"><SlackSettings/><div className="surface p-5"><p className="text-xs uppercase tracking-widest text-slate-500">At a glance</p><div className="mt-4 grid grid-cols-2 gap-3"><div className="rounded-xl bg-white/[.03] p-3"><p className="text-2xl font-semibold">{tab === 'scheduled' ? total : '—'}</p><p className="mt-1 text-xs text-muted">Scheduled</p></div><div className="rounded-xl bg-white/[.03] p-3"><p className="text-2xl font-semibold">{tab === 'sent' ? total : '—'}</p><p className="mt-1 text-xs text-muted">Sent</p></div></div></div></aside></div>{compose && <ComposeModal senders={senders} onSendersChanged={setSenders} onClose={() => setCompose(false)} onScheduled={() => { setCompose(false); setTab('scheduled'); setPage(1); void load(); }}/>}</>; }
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Layout } from '../components/Layout';
+import { EmailTable, formatTime } from '../components/EmailTable';
+import { Dialog } from '../components/Dialog';
+import { Icon } from '../components/Icon';
+import { Notice, Spinner, StatusBadge } from '../components/ui';
+import { getEmail, isCancelled, listEmails, listSenders, searchEmails } from '../services/api';
+import type { Email, Sender } from '../types';
+import type { scheduleEmail } from '../services/api';
+const ComposeModal = lazy(() => import('../components/ComposeModal').then((m) => ({ default: m.ComposeModal })));
+const SenderPicker = lazy(() => import('../components/SenderPicker').then((m) => ({ default: m.SenderPicker })));
+const SlackSettings = lazy(() => import('../components/SlackSettings').then((m) => ({ default: m.SlackSettings })));
+export function Dashboard() {
+  const [params, setParams] = useSearchParams(); const tab = params.get('folder') === 'sent' ? 'sent' : 'scheduled';
+  const [emails, setEmails] = useState<Email[]>([]); const [senders, setSenders] = useState<Sender[]>([]);
+  const [page, setPage] = useState(1); const [total, setTotal] = useState(0); const [query, setQuery] = useState('');
+  const [loading, setLoading] = useState(true); const [refreshing, setRefreshing] = useState(false); const [error, setError] = useState<string | null>(null);
+  const [compose, setCompose] = useState(false); const [settings, setSettings] = useState(() => ['connected', 'denied', 'failed', 'unavailable'].includes(params.get('slack') || '')); const [revision, setRevision] = useState(0);
+  const [counts, setCounts] = useState<{ scheduled?: number; sent?: number }>({}); const [feedback, setFeedback] = useState('');
+  const [senderId, setSenderId] = useState(''); const [senderError, setSenderError] = useState(''); const [detail, setDetail] = useState<Email | null>(null); const [detailError, setDetailError] = useState('');
+  const [detailLoading, setDetailLoading] = useState(false); const detailSequence = useRef(0); const detailAbort = useRef<AbortController | null>(null);
+  useEffect(() => () => { detailAbort.current?.abort(); }, []);
+  const draft = useRef<Parameters<typeof scheduleEmail>[0] | null>(null);
+  const changeTab = (folder: 'scheduled' | 'sent') => { setParams((old) => { old.set('folder', folder); return old; }); setPage(1); setEmails([]); setLoading(true); };
+  useEffect(() => {
+    const controller = new AbortController(); setSenderError('');
+    listSenders(controller.signal).then((rows) => { setSenders(rows); setSenderId((old) => old || rows[0]?.id || ''); }).catch((failure) => { if (!isCancelled(failure)) setSenderError('Unable to load senders. Retry in workspace settings.'); });
+    return () => controller.abort();
+  }, []);
+  useEffect(() => {
+    const controller = new AbortController(); let timer: ReturnType<typeof setTimeout> | undefined; let stopped = false;
+    const load = async (initial = false) => {
+      if (document.hidden && !initial) { timer = setTimeout(() => void load(), 5000); return; }
+      if (initial) { setLoading(true); setError(null); } else setRefreshing(true);
+      try {
+        const result = query.trim() ? await searchEmails(query.trim(), `${tab}_group`, page, 20, controller.signal) : await listEmails(tab, page, 20, controller.signal);
+        if (stopped) return; setEmails(result.items); setTotal(result.total); setError(null);
+        if (!query.trim()) setCounts((old) => ({ ...old, [tab]: result.total }));
+        const other = tab === 'scheduled' ? 'sent' : 'scheduled';
+        const count = await listEmails(other, 1, 1, controller.signal).catch(() => null); if (!stopped && count) setCounts((old) => ({ ...old, [other]: count.total }));
+      } catch (failure: any) {
+        if (!stopped && !isCancelled(failure)) setError(failure?.response?.status === 503 && query.trim() ? 'Search is temporarily unavailable. Try again shortly.' : 'Unable to load emails. Check your connection and try again.');
+      } finally { if (!stopped) { setLoading(false); setRefreshing(false); timer = setTimeout(() => void load(), 5000); } }
+    };
+    timer = setTimeout(() => void load(true), query.trim() ? 300 : 0);
+    return () => { stopped = true; clearTimeout(timer); controller.abort(); };
+  }, [tab, page, query, revision]);
+  const openEmail = async (email: Email) => {
+    detailAbort.current?.abort(); const controller = new AbortController(); detailAbort.current = controller; const sequence = ++detailSequence.current; setDetail(email); setDetailLoading(true); setDetailError('');
+    try { const record = await getEmail(email.id, controller.signal); if (sequence === detailSequence.current) setDetail(record); }
+    catch { if (sequence === detailSequence.current) setDetailError('Unable to load the full email. Close and try again.'); }
+    finally { if (sequence === detailSequence.current) setDetailLoading(false); }
+  };
+  const pages = Math.max(1, Math.ceil(total / 20));
+  return <Layout tab={tab} onTab={changeTab} onCompose={() => setCompose(true)} onSettings={() => setSettings(true)} counts={counts}>
+    <div className="mail-toolbar"><div className="search-box"><Icon name="search" size={16}/><input type="search" aria-label="Search emails" placeholder="Search" value={query} onChange={(event) => { setQuery(event.target.value); setPage(1); setEmails([]); setLoading(true); }}/>{query && <button className="icon-button" onClick={() => { setQuery(''); setPage(1); setEmails([]); setLoading(true); }} aria-label="Clear search"><Icon name="close" size={14}/></button>}</div><button className="icon-button" aria-label="Refresh emails" title="Refresh emails" disabled={loading || refreshing} onClick={() => setRevision((old) => old + 1)}>{refreshing ? <Spinner/> : <Icon name="refresh" size={16}/>}</button></div>
+    <div className="folder-heading"><h1>{query.trim() ? `Search in ${tab === 'sent' ? 'Sent' : 'Scheduled'}` : tab === 'sent' ? 'Sent emails' : 'Scheduled emails'}</h1><span>{Intl.DateTimeFormat().resolvedOptions().timeZone} · Auto refresh</span></div>
+    {feedback && <Notice tone="success">{feedback}</Notice>}{senderError && <Notice>{senderError}</Notice>}
+    {query.trim() && <p className="compose-hint">Search updates asynchronously. A newly scheduled email may take a moment to appear.</p>}
+    <EmailTable items={emails} loading={loading} error={error} searching={!!query.trim()} folder={tab} onOpen={(email) => void openEmail(email)} onRetry={() => setRevision((old) => old + 1)}/>
+    {!loading && !error && total > 0 && <div className="pagination"><span>{total.toLocaleString()} email{total === 1 ? '' : 's'}</span><div><button disabled={page <= 1} onClick={() => setPage((old) => old - 1)}>Previous</button><span>{page} / {pages}</span><button disabled={page >= pages || (!!query && page * 20 >= 10000)} onClick={() => setPage((old) => old + 1)}>Next</button></div></div>}
+    <Suspense fallback={<div className="page-state"><Spinner/></div>}>
+      {compose && <ComposeModal senders={senders} onSendersChanged={setSenders} requestRef={draft} onClose={() => setCompose(false)} onScheduled={(message) => { draft.current = null; setCompose(false); changeTab('scheduled'); setQuery(''); setPage(1); setFeedback(message); setRevision((old) => old + 1); }}/>}
+      {settings && <Dialog title="Workspace settings" onClose={() => setSettings(false)}><div className="dialog-content settings-sections"><section><h3>Sender accounts</h3>{senderError && <Notice>{senderError}</Notice>}<button className="ghost" onClick={() => { void listSenders().then((rows) => { setSenders(rows); setSenderId(rows[0]?.id || ''); setSenderError(''); }).catch(() => setSenderError('Unable to load senders. Try again.')); }}>Refresh senders</button><div className="sender-section" style={{ marginTop: 16 }}><SenderPicker senders={senders} value={senderId} onChange={setSenderId} onSendersChanged={setSenders}/></div></section><SlackSettings/></div></Dialog>}
+    </Suspense>
+    {detail && <Dialog title={detail.subject} onClose={() => { detailSequence.current++; detailAbort.current?.abort(); setDetail(null); }}><div className="dialog-content">{detailError && <Notice>{detailError}</Notice>}{detailLoading && <Spinner/>}<dl className="detail-meta"><dt>To</dt><dd>{detail.recipientEmail}</dd><dt>From</dt><dd>{detail.sender ? `${detail.sender.name} <${detail.sender.email}>` : 'Loading sender…'}</dd><dt>Status</dt><dd><StatusBadge status={detail.status}/></dd><dt>Requested</dt><dd>{formatTime(detail.scheduledTime)}</dd><dt>Effective</dt><dd>{formatTime(detail.nextAttemptAt || detail.scheduledTime)}</dd>{detail.sentTime && <><dt>Sent</dt><dd>{formatTime(detail.sentTime)}</dd></>}</dl>{detail.lastError && <Notice tone="info">{detail.lastError}</Notice>}<div className="email-detail">{detail.body}</div><p className="compose-hint">Times shown in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Uncertain deliveries require review and are not marked successful.</p></div></Dialog>}
+  </Layout>;
+}

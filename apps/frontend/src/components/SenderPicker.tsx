@@ -22,7 +22,7 @@ export function SenderPicker({ senders, value, onChange, onSendersChanged, disab
     if (!editing && (!name.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()))) { setError('Enter a sender name and valid email address.'); return; }
     if (independent && (!editing || selected?.smtpMode !== 'account' || password || username) && (!username.trim() || !password)) { setError('Enter both the Ethereal username and password.'); return; }
     const maxEmailsPerHour = Number(hourly); const minDelayMs = Number(delay);
-    if (!Number.isInteger(maxEmailsPerHour) || maxEmailsPerHour < 1 || !Number.isInteger(minDelayMs) || minDelayMs < 0) { setError('Enter a positive hourly limit and a nonnegative delay in milliseconds.'); return; }
+    if (!Number.isInteger(maxEmailsPerHour) || maxEmailsPerHour < 1 || maxEmailsPerHour > 100000 || !Number.isInteger(minDelayMs) || minDelayMs < 0 || minDelayMs > 86400000) { setError('Enter a positive hourly limit and a nonnegative delay in milliseconds.'); return; }
     setBusy(true); setError(null);
     try {
       let sender = editing && selected ? selected : await createSender({ name: name.trim(), email: email.trim() });
@@ -38,8 +38,8 @@ export function SenderPicker({ senders, value, onChange, onSendersChanged, disab
       setError(apiError.response?.data?.error || 'Sender may have been saved, but configuration or refresh failed. Retry to finish setup.');
     } finally { setPassword(''); setBusy(false); }
   };
-  return <div className="space-y-3">
-    <label htmlFor="compose-sender" className="mb-2 block text-sm text-slate-300">Sender</label>
+  return <div className="sender-picker">
+    <label htmlFor="compose-sender" className="mb-2 block text-sm text-slate-700">Sender</label>
     {!senders.length && <p className="text-sm text-muted" role="status">No senders yet. Add your first sender to schedule emails.</p>}
     <select id="compose-sender" className="field" value={value} disabled={disabled || busy} onChange={(event) => { onChange(event.target.value); setEditing(false); setPassword(''); }}>
       <option value="">Select a sender</option>

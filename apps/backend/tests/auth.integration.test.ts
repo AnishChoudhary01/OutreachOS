@@ -1,0 +1,26 @@
+import { afterAll, beforeAll, afterEach, describe, expect, it, vi } from 'vitest';
+import { randomUUID } from 'node:crypto';
+import { createServer, type Server } from 'node:http';
+import type { AddressInfo } from 'node:net';
+import { assertIntegrationEnvironment } from '../src/config/integrationGuard.js';
+const enabled = process.env.RUN_INTEGRATION_TESTS === 'true';
+describe.skipIf(!enabled)('Phase 5 isolated authentication and administration', () => {
+  let db: typeof import('../src/db.js').prisma; let auth: typeof import('../src/services/googleAuth.js'); let crypto: typeof import('../src/services/crypto.js'); let server: Server; let base: string; const owners: string[] = [];
+  const profile = (sub = randomUUID(), email = `${randomUUID()}@auth.test`) => ({ sub, email, email_verified: true, name: 'Verified test owner' });
+  const provider = (value: object) => vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('{"access_token":"test-only-provider-token"}')).mockResolvedValueOnce(new Response(JSON.stringify(value)));
+  async function login(value = profile()) { const user = await auth.authenticateGoogle('controlled-code', db, provider(value)); owners.push(user.id); return user; }
+  async function cookie(userId: string, expired = false) { const token = randomUUID(); await db.session.create({ data: { userId, tokenHash: crypto.hashToken(token), expiresAt: expired ? new Date(0) : new Date(Date.now()+60000) } }); return `outreachos_session=${token}`; }
+  beforeAll(async () => { assertIntegrationEnvironment(process.env); ({ prisma: db } = await import('../src/db.js')); auth = await import('../src/services/googleAuth.js'); crypto = await import('../src/services/crypto.js'); const { app } = await import('../src/app.js'); server = createServer(app); await new Promise<void>((resolve)=>server.listen(0,'127.0.0.1',resolve)); base=`http://127.0.0.1:${(server.address() as AddressInfo).port}`; });
+  afterEach(async () => { await db.user.deleteMany({where:{id:{in:owners.splice(0)}}}); });
+  afterAll(async () => { await new Promise<void>((resolve)=>server.close(()=>resolve())); await (await import('../src/queues/emailQueue.js')).emailQueue.close(); await (await import('../src/queues/redis.js')).closeRedisConnections(); await (await import('../src/services/search.js')).elastic.close(); await db.$disconnect(); });
+  it('consumes Google state once under concurrent callbacks and rejects expiration', async () => {
+    const raw=randomUUID(); await db.oAuthState.create({data:{stateHash:crypto.hashToken(raw),provider:'google',expiresAt:new Date(Date.now()+60000)}});
+    expect((await Promise.all([auth.consumeGoogleState(raw,raw,db),auth.consumeGoogleState(raw,raw,db)])).filter(Boolean)).toHaveLength(1);
+    await db.oAuthState.create({data:{stateHash:crypto.hashToken(raw),provider:'google',expiresAt:new Date(0)}}); expect(await auth.consumeGoogleState(raw,raw,db)).toBe(false); await db.oAuthState.deleteMany({where:{stateHash:crypto.hashToken(raw)}});
+  });
+  it('persists verified identities and exposes only public session profile fields', async () => { const user=await login(); const response=await fetch(base+'/api/auth/me',{headers:{cookie:await cookie(user.id)}}); expect(response.status).toBe(200); const body=await response.json(); expect(body.user).toMatchObject({id:user.id,name:user.name,email:user.email,isAdmin:false}); expect(body.user).not.toHaveProperty('googleId'); expect(JSON.stringify(body)).not.toContain('test-only-provider-token'); });
+  it('updates verified profile email without changing owner identity', async () => { const original=profile(); const user=await login(original); const updated=await auth.authenticateGoogle('code',db,provider({...original,email:`${randomUUID()}@changed.test`,name:'Updated owner'})); expect(updated.id).toBe(user.id); expect(updated.name).toBe('Updated owner'); expect(updated.email).not.toBe(user.email); });
+  it('rejects unverified profiles and conflicting Google ownership', async () => { const existing=profile(); await login(existing); await expect(auth.authenticateGoogle('code',db,provider({...existing,sub:randomUUID()}))).rejects.toThrow('GOOGLE_IDENTITY_CONFLICT'); await expect(auth.authenticateGoogle('code',db,provider({...profile(),email_verified:false}))).rejects.toThrow(); });
+  it('rejects absent/expired sessions and invalidates logout idempotently', async () => { const user=await login(); expect((await fetch(base+'/api/auth/me')).status).toBe(401); expect((await fetch(base+'/api/auth/me',{headers:{cookie:await cookie(user.id,true)}})).status).toBe(401); const session=await cookie(user.id); for(let i=0;i<2;i++) expect((await fetch(base+'/api/auth/logout',{method:'POST',headers:{cookie:session}})).status).toBe(204); expect((await fetch(base+'/api/auth/me',{headers:{cookie:session}})).status).toBe(401); });
+  it('rejects cross-origin mutation and ordinary access to queue administration', async () => { const user=await login(); const session=await cookie(user.id); expect((await fetch(base+'/api/auth/logout',{method:'POST',headers:{cookie:session,origin:'https://untrusted.test'}})).status).toBe(403); expect((await fetch(base+'/admin/queues',{headers:{cookie:session}})).status).toBe(403); expect((await fetch(base+'/admin/queues')).status).toBe(403); });
+});

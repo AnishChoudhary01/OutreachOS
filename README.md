@@ -279,3 +279,5 @@ The deterministic test suite covers configuration, scheduling validation, recipi
 - The frontend uses pagination and does not attempt to render thousands of email rows at once. Actual delivery of 1,000 emails through Ethereal is not required.
 
 Phase 4 Slack lifecycle, durable notification delivery, continuous search indexing, and safe deployment: [policy and operations](docs/phase4-integrations.md).
+
+Phase 5 frontend, authentication, screenshot references, production bundle analysis and guarded browser tests: [frontend validation guide](docs/phase5-frontend.md).
