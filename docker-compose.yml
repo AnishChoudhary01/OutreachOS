@@ -24,6 +24,25 @@ services:
       interval: 5s
       timeout: 3s
       retries: 10
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26
+    restart: unless-stopped
+    environment:
+      discovery.type: single-node
+      cluster.name: outreachos-local
+      xpack.security.enabled: "false"
+      xpack.ml.enabled: "false"
+      ES_JAVA_OPTS: "-Xms512m -Xmx512m"
+    mem_limit: 1536m
+    ports: ["127.0.0.1:9200:9200"]
+    volumes: ["outreachos-elasticsearch:/usr/share/elasticsearch/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "curl --fail --silent 'http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s' > /dev/null"]
+      interval: 10s
+      timeout: 10s
+      retries: 18
+      start_period: 60s
 volumes:
   outreachos-postgres:
   outreachos-redis:
+  outreachos-elasticsearch:

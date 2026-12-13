@@ -40,27 +40,22 @@ PostgreSQL stores users, sessions, senders, schedules, emails, Slack connections
 - Slack OAuth credentials for Slack integration
 - Ethereal SMTP credentials for actual test delivery
 
-Docker is recommended for PostgreSQL and Redis:
+Docker Desktop (Linux containers) runs PostgreSQL, Redis, and Elasticsearch; no native Windows database installations are needed. See [local infrastructure setup](docs/infrastructure.md) for verification, volume preservation, memory settings, and isolated test resources.
 
 ```powershell
-docker compose up -d
+docker compose up -d --wait postgres redis elasticsearch
+npm run prisma:migrate
+npm run check:infra
 ```
 
-Start Elasticsearch separately if needed:
-
-```powershell
-docker run --name outreachos-elasticsearch -p 127.0.0.1:9200:9200 `
-  -e discovery.type=single-node `
-  -e xpack.security.enabled=false `
-  docker.elastic.co/elasticsearch/elasticsearch:8.19.0
-```
+All published ports bind to localhost. The original PostgreSQL/Redis named volumes are retained; Elasticsearch has its own named volume. Never use `down -v` to stop this environment. Keep the email worker stopped until its recovery and duplicate-delivery issues are addressed.
 
 ## Configuration
 
 Copy the environment template:
 
 ```powershell
-Copy-Item .env.example .env
+if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
 Important variables include:
@@ -237,6 +232,7 @@ Backend checks:
 
 ```powershell
 npm run check:config
+npm run check:infra # read-only service connectivity; requires running infrastructure
 npm run lint
 npm run typecheck
 npm run build
@@ -268,7 +264,7 @@ The deterministic test suite covers scheduling validation, recipient normalizati
 
 ## Known limitations
 
-- Live Google OAuth, Slack delivery, Elasticsearch, PostgreSQL, Redis, BullMQ execution, and Ethereal delivery require external configuration and were not verified in this environment. See the setup guide for exact callbacks and credential requirements.
+- Infrastructure connectivity is checked independently with `npm run check:infra`. Google OAuth, Slack delivery, application Elasticsearch indexing/search, BullMQ execution, and Ethereal delivery still require separate live application verification. See the setup guide for exact callbacks and credential requirements.
 - Boolean settings accept only literal `true` / `false`. Local SMTP 587 uses `false` with required STARTTLS; production requires secure cookies and HTTPS.
 - Root `.env` is shared by backend/worker and Vite (only `VITE_*` is exposed). Run Prisma/Compose commands from the repository root.
 - Legacy BullMQ identities are preserved and skipped until operator review. Startup reconciliation remains bounded and startup-only. Rate reservations do not guarantee actual SMTP spacing; deferred times and Slack trigger reasons still need correction.

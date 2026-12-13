@@ -47,7 +47,7 @@ npm run check:config
 
 This checks syntax and reports configuration presence, never secret values. A pass does not establish credential validity or service connectivity. Development placeholders are reported for replacement; production placeholders are rejected.
 
-## 3. PostgreSQL and Redis
+## 3. PostgreSQL, Redis, and Elasticsearch
 
 Start Docker Desktop manually and wait for its Linux engine to be ready. Then inspect existing state before applying configuration:
 
@@ -61,7 +61,7 @@ docker volume ls
 Use the same Compose directory/project as the existing deployment. After confirming the existing services and named volumes:
 
 ```powershell
-docker compose up -d postgres redis
+docker compose up -d --wait postgres redis elasticsearch
 docker compose ps
 docker compose exec -T postgres pg_isready -U postgres -d outreachos
 docker compose exec -T redis redis-cli ping
@@ -135,18 +135,9 @@ Open `http://localhost:5173`, sign in with Google, open Compose, add a sender, a
 |---|---|
 | Slack | Set `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET`, strong `TOKEN_ENCRYPTION_KEY`, and a channel ID in `SLACK_NOTIFICATION_CHANNEL`. Register exactly `http://localhost:4000/api/auth/slack/callback`. The app requests bot scope `chat:write`; install through Connect Slack and ensure the bot can access the configured channel. Channel configuration is currently shared across connections, not per workspace. |
 | Bull Board | Put the Google account email(s) in comma-separated `BULL_BOARD_ADMIN_EMAILS`. Log in first, then open `http://localhost:4000/admin/queues`. An empty allowlist denies all access. |
-| Elasticsearch | Set `ELASTICSEARCH_URL`, optional `ELASTICSEARCH_USERNAME`/`ELASTICSEARCH_PASSWORD`, and `ELASTICSEARCH_INDEX`. It is not part of the current Compose file. Existing scheduled-email indexing is startup-dependent; this phase does not redesign it. |
+| Elasticsearch | Compose now supplies Elasticsearch at `http://localhost:9200`, with a named volume and local-only security-disabled configuration. Set `ELASTICSEARCH_INDEX`; leave credentials empty for this local service. Existing scheduled-email indexing is startup-dependent; infrastructure setup does not redesign it. |
 
-If no Elasticsearch deployment/container already exists, this optional **local-only** development command creates a separate service with a named data volume:
-
-```powershell
-docker run -d --name outreachos-elasticsearch -p 127.0.0.1:9200:9200 `
-  -e discovery.type=single-node -e xpack.security.enabled=false `
-  -v outreachos-elasticsearch:/usr/share/elasticsearch/data `
-  docker.elastic.co/elasticsearch/elasticsearch:8.19.0
-```
-
-Inspect `docker ps -a` first; do not replace an existing container/volume. Security-disabled Elasticsearch is for local development only. Use an existing secured deployment's actual credentials otherwise. Search and indexing remain unverified until tested against the service.
+Elasticsearch is managed by the main Compose project; do not start a competing standalone container on port 9200. See [the infrastructure guide](infrastructure.md) for startup, health checks, and isolated integration resources. Local infrastructure readiness does not verify the application's indexing consistency.
 
 ## 6. Multiple sender identities
 

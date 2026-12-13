@@ -1,0 +1,31 @@
+# Separate project, network, containers and volumes; never merge into the application project.
+name: outreachos-integration
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_DB: outreachos_integration
+      POSTGRES_USER: outreachos_test
+      POSTGRES_PASSWORD: ${TEST_POSTGRES_PASSWORD:?Run node scripts/prepare-integration-env.mjs first}
+    mem_limit: 256m
+    ports: ["127.0.0.1:5433:5432"]
+    volumes: ["postgres-data:/var/lib/postgresql/data"]
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U outreachos_test -d outreachos_integration"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+  redis:
+    image: redis:7-alpine
+    command: ["redis-server", "--appendonly", "yes", "--maxmemory", "64mb", "--maxmemory-policy", "noeviction"]
+    mem_limit: 128m
+    ports: ["127.0.0.1:6380:6379"]
+    volumes: ["redis-data:/data"]
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+volumes:
+  postgres-data:
+  redis-data:
