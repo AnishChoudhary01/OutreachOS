@@ -19,7 +19,7 @@ if (process.argv[2] === 'api') {
   const { startWorker } = await import('../../src/workers/emailWorker.js');
   const phase3 = process.argv[2].startsWith('phase3');
   const { resolveSenderSmtp } = await import('../../src/services/smtpAccounts.js');
-  const worker = startWorker({ autorun: process.argv[2] !== 'phase3-load', deliver: async (input, account) => {
+  const worker = startWorker({ autorun: !['phase3-load', 'paused-worker'].includes(process.argv[2]), deliver: async (input, account) => {
     const startedAt = Date.now();
     if (phase3) process.send?.({ event: 'smtp_start', to: input.to, sender: account?.username, startedAt });
     const result = await transport.sendMail(input);

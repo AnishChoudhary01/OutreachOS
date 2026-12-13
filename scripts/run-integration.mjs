@@ -12,6 +12,6 @@ assertIntegrationEnvironment(env);
 const suite = process.argv[2] || 'all';
 if (!['all', 'phase2', 'phase3', 'phase4', 'phase5'].includes(suite)) throw new Error('Expected all, phase2, phase3, phase4, or phase5');
 const files = suite === 'phase2' ? ['apps/backend/tests/integration.test.ts'] : suite === 'phase3' ? ['apps/backend/tests/rate.integration.test.ts'] : suite === 'phase4' ? ['apps/backend/tests/integrations.integration.test.ts'] : suite === 'phase5' ? ['apps/backend/tests/auth.integration.test.ts'] : ['apps/backend/tests/integration.test.ts', 'apps/backend/tests/rate.integration.test.ts', 'apps/backend/tests/integrations.integration.test.ts', 'apps/backend/tests/auth.integration.test.ts'];
-const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...files, '--maxWorkers=1', '--no-file-parallelism'], { cwd: root, env, stdio: 'inherit' });
+const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...files, '--maxWorkers=1', '--no-file-parallelism', ...process.argv.slice(3)], { cwd: root, env, stdio: 'inherit' });
 if (result.error) throw result.error;
 process.exitCode = result.status ?? 1;

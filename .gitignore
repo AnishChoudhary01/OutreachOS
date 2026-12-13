@@ -10,3 +10,4 @@ prisma/*.db
 playwright-report/
 test-results/
 artifacts/phase5/
+artifacts/local-deployment/

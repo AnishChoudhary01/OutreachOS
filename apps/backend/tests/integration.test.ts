@@ -150,11 +150,12 @@ describe.skipIf(!enabled)('Phase 2 isolated PostgreSQL/Redis reliability', () =>
       await sleep(500);
       expect(await db.emailQueueOutbox.count({ where: { emailId: result.emails[0].id, enqueuedAt: null } })).toBe(1);
       docker('start', 'redis');
-      await until(async () => (await queue.getJob(result.emails[0].bullmqJobId))?.id, 20000);
-      await until(async () => (await db.emailQueueOutbox.findUniqueOrThrow({ where: { emailId: result.emails[0].id } })).enqueuedAt);
+      // Recovery can reach the production backoff cap of 30s during a real outage.
+      await until(async () => (await queue.getJob(result.emails[0].bullmqJobId))?.id, 60000);
+      await until(async () => (await db.emailQueueOutbox.findUniqueOrThrow({ where: { emailId: result.emails[0].id } })).enqueuedAt, 60000);
       expect((await queue.getJobs(['delayed', 'waiting'])).length).toBe(1);
     } finally { docker('start', 'redis'); }
-  }, 60000);
+  }, 180000);
   it('recovers insertion followed by lost acknowledgement without duplicate jobs', async () => {
     const result = await schedule(input({ startTime: new Date(Date.now() + 60000) }));
     await reconcileFactory({ afterInsert: async () => { throw new Error('Injected acknowledgement loss'); } })();
@@ -307,11 +308,16 @@ describe.skipIf(!enabled)('Phase 2 isolated PostgreSQL/Redis reliability', () =>
   }, 60000);
   it('keeps future jobs across worker-process restart and Redis AOF restart', async () => {
     const result = await schedule(input({ startTime: new Date(Date.now() + 7000) })); await reconcileFactory()();
-    const first = await child('worker'); await closeChild(first.child);
+    // An explicitly idle first process makes the boundary independent of startup speed.
+    const first = await child('paused-worker');
+    expect(first.events.filter((event) => event.event === 'smtp')).toHaveLength(0);
+    expect(await status(result.emails[0].id, 'scheduled')).toBe(true);
+    await closeChild(first.child);
     docker('restart', 'redis');
     await until(async () => (await queue.getJob(result.emails[0].bullmqJobId))?.id, 20000);
     const second = await child('worker');
     await until(() => status(result.emails[0].id, 'sent'), 20000);
+    await until(async () => second.events.some((event) => event.event === 'smtp'));
     expect(second.events.filter((event) => event.event === 'smtp')).toHaveLength(1); await closeChild(second.child);
   }, 60000);
   it('retains schedules through isolated PostgreSQL restart and executes overdue work after worker restart', async () => {

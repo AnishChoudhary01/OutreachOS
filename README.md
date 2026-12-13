@@ -1,12 +1,17 @@
 # OutreachOS
 
+## Phase 6A local deployment
+
+The original database has migrations 0001-0006, Redis uses AOF with appendfsync=always, and search uses outreachos-emails-v2. See [deployment report and provider setup](docs/phase6a-deployment.md) and [security audit](docs/phase6a-security-audit.md). Provider credentials remain unconfigured; keep the delivery worker stopped.
+
+
 ## Phase 3 status
 
 Distributed sender/global/campaign quotas, durable SMTP spacing gates and encrypted independent Ethereal accounts are implemented. See [Phase 3 policy](docs/phase3-policy.md) for exact accounting, cooldown, retention and account setup.
 
 Scheduling commits durable queue intent with each email. API/worker processes continuously repair queue handoff, and workers use fenced delivery leases and explicit uncertain outcomes. See [Phase 2 reliability](docs/phase2-reliability.md) for state transitions, recovery, tests, and deployment.
 
-The Phase 2/3 migrations are staged for the original application database and must not be applied there without approval. Apply/review it before running the updated API or worker. Original application workers were not started during verification. Redis appendfsync=always is also staged in Compose for approved deployment. Simulated SMTP tests do not verify actual Ethereal delivery.
+Phase 6A applied the reviewed migrations after explicit approval and a verified backup. Approved Redis recreation retained its volume. The original delivery worker remains stopped; real Ethereal delivery is unverified.
 
 OutreachOS is a full-stack email scheduling and delivery platform. It uses PostgreSQL as the source of truth, Redis and BullMQ for durable delayed jobs, Ethereal SMTP for test delivery, Google OAuth for authentication, Slack for rate-limit notifications, Elasticsearch for search, and React/Vite for the dashboard.
 
@@ -52,7 +57,7 @@ npm run prisma:migrate
 npm run check:infra
 ```
 
-All published ports bind to localhost. The original PostgreSQL/Redis named volumes are retained; Elasticsearch has its own named volume. Never use `down -v` to stop this environment. Keep the original application worker stopped until the Phase 2 migration/deployment is approved; real delivery remains an explicit operator action.
+All published ports bind to localhost. The original PostgreSQL/Redis named volumes are retained; Elasticsearch has its own named volume. Never use `down -v` to stop this environment. Keep the original delivery worker stopped until providers are ready and delivery is explicitly authorized. Use docker compose stop to retain containers and volumes.
 
 ## Configuration
 
