@@ -92,7 +92,7 @@ node scripts/integration-prisma.mjs status
 node scripts/integration-prisma.mjs deploy
 ```
 
-The preparation script generates independent test-only secrets into ignored `.env.integration` and never overwrites an existing file. The Prisma wrapper loads that file over inherited environment values and refuses any target other than the dedicated local test database/ports. It allows only migration status/deploy, not reset. Do not pass `-p outreachos` or merge this file with the main Compose file.
+The preparation script generates independent test-only secrets into ignored `.env.integration` and never overwrites an existing file. The Prisma wrapper loads that file over inherited environment values and refuses any target other than the dedicated local test database/ports. It allows only migration status/deploy and read-only schema diff, not reset. Do not pass `-p outreachos` or merge this file with the main Compose file.
 
 Stop test services without deleting their data:
 
@@ -100,7 +100,7 @@ Stop test services without deleting their data:
 docker compose --env-file .env.integration -f docker-compose.integration.yml stop
 ```
 
-The existing mutating integration suite was **not run** during infrastructure setup. A subsequent test task must explicitly load the isolated environment and verify its target before enabling `RUN_INTEGRATION_TESTS=true`. Running `npm run test:integration` by itself still uses ordinary application configuration and must not be used against application data. Queue names and the future Elasticsearch test index have an integration-specific prefix; the Elasticsearch engine itself is shared, so any future index-writing test must target only its dedicated test index.
+Phase 2 replaces the old unsafe integration invocation with a guarded launcher. `npm run test:integration` explicitly loads `.env.integration`, rejects application ports/database/queue names and external credentials, creates a random test-only queue name, and runs only the service-backed suite. This includes controlled restarts of only the integration Compose services. Do not enable `RUN_INTEGRATION_TESTS=true` manually or run parallel integration suites against these shared test services. Queue names and the future Elasticsearch test index have an integration-specific prefix; the Elasticsearch engine itself is shared, so any future index-writing test must target only its dedicated test index.
 
 Safe unit checks remain:
 

@@ -27,7 +27,7 @@ describe('scheduling helpers', () => {
 });
 
 describe('delivery failure classification', () => {
-  it('retries transient transport failures and does not retry permanent failures', () => { expect(isTransient(new Error('SMTP 450 temporary failure'))).toBe(true); expect(isTransient(new Error('SMTP 550 mailbox unavailable'))).toBe(false); });
+  it('retries transient transport failures and does not retry permanent failures', () => { expect(isTransient({ responseCode: 450, command: 'DATA' })).toBe(true); expect(isTransient({ responseCode: 550, command: 'DATA' })).toBe(false); });
 });
 
 describe('authentication crypto helpers', () => {

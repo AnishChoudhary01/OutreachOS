@@ -1,5 +1,7 @@
 # Phase 1A setup and compatibility guide
 
+This is the historical Phase 1A guide. For current state-machine/recovery behavior and the staged migration, see [Phase 2 reliability](phase2-reliability.md). Do not start current code against the original database before approved Phase 2 migration deployment.
+
 Phase 1A corrects configuration, queue identity generation, and sender provisioning. It does **not** make delivery recovery, multi-worker operation, rate limiting, Slack alert behavior, or Elasticsearch indexing production-ready. No live integration is implied by passing unit tests.
 
 ## 1. Preserve existing state

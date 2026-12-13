@@ -1,0 +1,13 @@
+import { readFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+import { randomUUID } from 'node:crypto';
+import { parse } from 'dotenv';
+import { assertIntegrationEnvironment } from '../apps/backend/src/config/integrationGuard.ts';
+const root = fileURLToPath(new URL('../', import.meta.url));
+const isolated = parse(readFileSync(new URL('../.env.integration', import.meta.url)));
+const env = { ...process.env, ...isolated, NODE_ENV: 'test', COMPOSE_PROJECT_NAME: 'outreachos-integration', INTEGRATION_RUN_AUTHORIZED: 'true', RUN_INTEGRATION_TESTS: 'true', QUEUE_NAME: `outreachos-integration-phase2-${randomUUID()}`, DELIVERY_LEASE_MS: '1500', DELIVERY_BACKOFF_MS: '100', RECONCILIATION_INTERVAL_MS: '100', QUEUE_RECHECK_MS: '200', MIN_DELAY_BETWEEN_EMAILS_MS: '0' };
+assertIntegrationEnvironment(env);
+const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', 'apps/backend/tests/integration.test.ts', '--maxWorkers=1', '--no-file-parallelism'], { cwd: root, env, stdio: 'inherit' });
+if (result.error) throw result.error;
+process.exitCode = result.status ?? 1;

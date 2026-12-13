@@ -13,7 +13,7 @@
     "check:config": "tsx apps/backend/src/config/check.ts",
     "check:infra": "node scripts/check-infrastructure.mjs",
     "test": "vitest run",
-    "test:integration": "set RUN_INTEGRATION_TESTS=true&& vitest run apps/backend/tests/integration.test.ts",
+    "test:integration": "node --import tsx scripts/run-integration.mjs",
     "prisma:generate": "prisma generate",
     "prisma:migrate": "prisma migrate deploy"
     ,"lint": "tsc -p tsconfig.json --noEmit"

@@ -1,8 +1,10 @@
 # OutreachOS
 
-## Phase 1A status
+## Phase 2 status
 
-Core job-ID, environment parsing/loading, and sender-provisioning corrections are implemented. Live delivery is not verified. Follow [the Phase 1A setup and legacy-data guide](docs/phase1a-setup.md) before starting services, applying migrations, or starting a worker. Existing worker recovery remains unsafe across instances and can alter processing records; do not start it against existing data just to test startup.
+Scheduling now commits durable queue intent with each email. API/worker processes continuously repair queue handoff, and workers use fenced delivery leases and explicit uncertain outcomes. See [Phase 2 reliability](docs/phase2-reliability.md) for state transitions, recovery, tests, and deployment.
+
+The Phase 2 migration is staged for the original application database and must not be applied there without approval. Apply/review it before running the updated API or worker. Original application workers were not started during verification. Simulated SMTP tests do not verify actual Ethereal delivery.
 
 OutreachOS is a full-stack email scheduling and delivery platform. It uses PostgreSQL as the source of truth, Redis and BullMQ for durable delayed jobs, Ethereal SMTP for test delivery, Google OAuth for authentication, Slack for rate-limit notifications, Elasticsearch for search, and React/Vite for the dashboard.
 
@@ -48,7 +50,7 @@ npm run prisma:migrate
 npm run check:infra
 ```
 
-All published ports bind to localhost. The original PostgreSQL/Redis named volumes are retained; Elasticsearch has its own named volume. Never use `down -v` to stop this environment. Keep the email worker stopped until its recovery and duplicate-delivery issues are addressed.
+All published ports bind to localhost. The original PostgreSQL/Redis named volumes are retained; Elasticsearch has its own named volume. Never use `down -v` to stop this environment. Keep the original application worker stopped until the Phase 2 migration/deployment is approved; real delivery remains an explicit operator action.
 
 ## Configuration
 
@@ -99,7 +101,7 @@ Existing Phase 1 records are assigned to a `legacy-owner` account during the Pha
 
 ## Running the application
 
-After the setup/legacy review and explicit authorization for live processing, run the API, worker, and frontend in separate terminals. API/frontend and sender setup can be checked without starting the worker:
+After approved migration deployment, setup/legacy review, and explicit authorization for live processing, run the API, worker, and frontend in separate terminals. API/frontend and sender setup can be checked without starting the worker:
 
 ```powershell
 npm run dev:api
@@ -166,9 +168,11 @@ Other endpoints:
 - `GET /api/emails/sent?page=1&limit=25`
 - `GET /api/emails/:id`
 
-Recipients are normalized and deduplicated. BullMQ job IDs use the shared `email-<encoded-email-id>` helper. Legacy/noncanonical stored IDs require manual review and are never silently replaced. PostgreSQL records are written before queue jobs are created, and the worker reconciles pending scheduled records after restart.
+Recipients are normalized, deduplicated and sorted before scheduling. Idempotency keys are scoped to the authenticated owner and bind to a canonical SHA-256 request fingerprint. New schedules return HTTP 202 with `queueStatus: pending`; they are persisted even if Redis is unavailable. Identical replays return HTTP 200 and remain valid after start time; conflicting payloads return HTTP 409. Queue handoff does not require client resubmission.
 
-Exactly-once SMTP delivery cannot be guaranteed because SMTP acceptance and PostgreSQL updates cannot share one transaction. Startup currently marks all processing rows failed for manual review, including potentially active work on another worker. The broad SMTP/database/indexing catch can also cause unsafe retry outcomes. These defects remain for the next phase; this behavior is not a safe multi-worker recovery guarantee.
+New records use the shared `email-<encoded-email-id>` helper. Noncanonical identities and undocumented historical attempts are preserved and blocked for manual review. PostgreSQL transactionally stores scheduling, queue intent, and indexing intent. Continuous bounded reconciliation runs in the API and worker entry points; BullMQ delayed jobs alone trigger delivery.
+
+Exactly-once SMTP delivery is not guaranteed. A worker records SMTP start before submission and commits accepted delivery separately from external indexing. Abandoned attempts that may have reached SMTP become `uncertain`; they are never automatically resent. A database failure following SMTP acceptance also leads to uncertainty rather than a blind retry. See the reliability guide for leases, heartbeats, and failure boundaries.
 
 ## Slack integration
 
@@ -253,21 +257,20 @@ npx prisma validate
 npm run prisma:generate
 ```
 
-Service-backed integration tests are opt-in:
+Service-backed integration tests are opt-in and guarded to use only dedicated test infrastructure:
 
 ```powershell
-$env:RUN_INTEGRATION_TESTS='true'
-npm test -- apps/backend/tests/integration.test.ts
+npm run test:integration
 ```
 
-The deterministic test suite covers scheduling validation, recipient normalization, stable job IDs, SMTP failure classification, encryption helpers, authentication middleware, and frontend recipient parsing. PostgreSQL, Redis, Elasticsearch, OAuth, Slack, and SMTP tests require the corresponding services and valid credentials.
+The deterministic test suite covers configuration, scheduling validation, recipient normalization, actual BullMQ ID validation, conservative SMTP failure classification, isolation guards, sender ownership, encryption helpers, authentication middleware, and frontend rendering/parsing. The guarded service suite covers durable handoff, 1,000 records, idempotency, delivery outcomes, ownership, and real isolated process/service restarts. PostgreSQL, Redis, Elasticsearch, OAuth, Slack, and SMTP tests require the corresponding services and valid credentials.
 
 ## Known limitations
 
 - Infrastructure connectivity is checked independently with `npm run check:infra`. Google OAuth, Slack delivery, application Elasticsearch indexing/search, BullMQ execution, and Ethereal delivery still require separate live application verification. See the setup guide for exact callbacks and credential requirements.
 - Boolean settings accept only literal `true` / `false`. Local SMTP 587 uses `false` with required STARTTLS; production requires secure cookies and HTTPS.
 - Root `.env` is shared by backend/worker and Vite (only `VITE_*` is exposed). Run Prisma/Compose commands from the repository root.
-- Legacy BullMQ identities are preserved and skipped until operator review. Startup reconciliation remains bounded and startup-only. Rate reservations do not guarantee actual SMTP spacing; deferred times and Slack trigger reasons still need correction.
+- Legacy queue identities and undocumented attempts remain blocked for manual review. Reconciliation is continuous with bounded batches. Distributed rate reservations, actual SMTP spacing, and Slack trigger accuracy remain Phase 3/4 work.
 - The supplied Figma URL was inaccessible through the available inspection tool, so the frontend is a polished approximation rather than a pixel-verified reproduction.
 - Bull Board requires the administrator email allowlist to be configured explicitly.
 - Elasticsearch indexing is eventually consistent and depends on worker startup recovery or manual reindexing.

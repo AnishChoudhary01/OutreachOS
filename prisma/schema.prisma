@@ -12,6 +12,8 @@ enum EmailStatus {
   processing
   sent
   failed
+  retry_wait
+  uncertain
 }
 enum OAuthProvider {
   google
@@ -95,7 +97,8 @@ model Sender {
 model Schedule {
   id String @id @default(cuid())
   senderId String
-  idempotencyKey String @unique
+  idempotencyKey String
+  requestFingerprint String?
   delayBetweenEmailsMs Int
   maxEmailsPerHour Int
   startTime DateTime
@@ -106,6 +109,7 @@ model Schedule {
   emails Email[]
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   @@index([senderId, createdAt])
+  @@unique([ownerId, idempotencyKey])
 }
 model Email {
   id String @id @default(cuid())
@@ -119,6 +123,12 @@ model Email {
   status EmailStatus @default(scheduled)
   attemptCount Int @default(0)
   lastError String?
+  nextAttemptAt DateTime?
+  claimToken String?
+  workerId String?
+  claimedAt DateTime?
+  claimExpiresAt DateTime?
+  smtpStartedAt DateTime?
   bullmqJobId String @unique
   messageId String?
   previewUrl String?
@@ -128,8 +138,39 @@ model Email {
   schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
   sender Sender @relation(fields: [senderId], references: [id], onDelete: Restrict)
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  queueIntent EmailQueueOutbox?
+  deliveryAttempts DeliveryAttempt[]
   @@unique([scheduleId, recipientEmail])
   @@index([status, scheduledTime])
   @@index([senderId, status, scheduledTime])
   @@index([ownerId, status, scheduledTime])
+  @@index([status, claimExpiresAt])
+}
+
+model EmailQueueOutbox {
+  emailId String @id
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  nextCheckAt DateTime @default(now())
+  leaseToken String?
+  leaseUntil DateTime?
+  enqueuedAt DateTime?
+  finishedAt DateTime?
+  blockedReason String?
+  failures Int @default(0)
+  createdAt DateTime @default(now())
+  @@index([finishedAt, blockedReason, nextCheckAt])
+}
+
+model DeliveryAttempt {
+  id String @id
+  emailId String
+  email Email @relation(fields: [emailId], references: [id], onDelete: Cascade)
+  workerId String
+  claimedAt DateTime @default(now())
+  smtpStartedAt DateTime?
+  finishedAt DateTime?
+  outcome String @default("claimed")
+  errorCode String?
+  messageId String?
+  @@index([emailId, claimedAt])
 }

@@ -1,5 +1,8 @@
 import { Redis } from 'ioredis';
 import { env } from '../config/env.js';
-export const redisConnection = new Redis({ host: env.REDIS_HOST, port: env.REDIS_PORT, password: env.REDIS_PASSWORD || undefined, maxRetriesPerRequest: null, lazyConnect: env.NODE_ENV === 'test', retryStrategy: env.NODE_ENV === 'test' ? () => null : undefined });
-redisConnection.on('error', () => undefined);
+const options = { host: env.REDIS_HOST, port: env.REDIS_PORT, password: env.REDIS_PASSWORD || undefined };
+export const redisConnection = new Redis({ ...options, maxRetriesPerRequest: null, lazyConnect: env.NODE_ENV === 'test' });
+export const producerRedis = new Redis({ ...options, maxRetriesPerRequest: 1, enableOfflineQueue: false, lazyConnect: env.NODE_ENV === 'test' });
+for (const connection of [redisConnection, producerRedis]) connection.on('error', () => undefined);
 export const newRedisConnection = () => { const connection = redisConnection.duplicate(); connection.on('error', () => undefined); return connection; };
+export async function closeRedisConnections() { producerRedis.disconnect(); redisConnection.disconnect(); }

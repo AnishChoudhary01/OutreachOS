@@ -10,8 +10,9 @@ if (!['127.0.0.1', 'localhost'].includes(target.hostname) || target.port !== '54
   throw new Error('Refusing non-isolated integration configuration');
 }
 const action = process.argv[2] || 'status';
-if (!['status', 'deploy'].includes(action)) throw new Error('Only non-destructive migration status/deploy are supported');
-const result = spawnSync(process.execPath, ['node_modules/prisma/build/index.js', 'migrate', action, '--schema', 'prisma/schema.prisma'], {
+if (!['status', 'deploy', 'diff'].includes(action)) throw new Error('Only migration status/deploy and read-only schema diff are supported');
+const args = action === 'diff' ? ['migrate', 'diff', '--from-schema-datasource', 'prisma/schema.prisma', '--to-schema-datamodel', 'prisma/schema.prisma', '--exit-code'] : ['migrate', action, '--schema', 'prisma/schema.prisma'];
+const result = spawnSync(process.execPath, ['node_modules/prisma/build/index.js', ...args], {
   cwd: root, env: { ...process.env, ...config }, stdio: 'inherit',
 });
 if (result.error) throw result.error;

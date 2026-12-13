@@ -1,4 +1,3 @@
-import { PrismaClientKnownRequestError } from '@prisma/client/runtime/library';
 import { z } from 'zod';
 import { prisma } from '../db.js';
 
@@ -31,7 +30,7 @@ export async function createSender(ownerId: string, input: unknown) {
     const sender = await prisma.sender.create({ data: { ...data, ownerId }, select: publicFields });
     return { sender, created: true };
   } catch (error) {
-    if (!(error instanceof PrismaClientKnownRequestError) || error.code !== 'P2002') throw error;
+    if (typeof error !== 'object' || error === null || !('code' in error) || error.code !== 'P2002') throw error;
     // The existing global email uniqueness constraint remains intact. Never reveal another owner's record.
     const concurrent = await findAddress(data.email);
     if (concurrent) return { sender: ownedActiveSender(concurrent, ownerId), created: false };
