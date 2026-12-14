@@ -1,0 +1,92 @@
+{
+  ".sidebar": {
+    "width": 260,
+    "height": 900,
+    "x": 0,
+    "y": 0,
+    "padding": "20px 16px 8px 8px",
+    "gap": "normal",
+    "borderRadius": "0px"
+  },
+  ".profile": {
+    "width": 236,
+    "height": 56,
+    "x": 8,
+    "y": 63,
+    "padding": "10px 12px",
+    "gap": "9px",
+    "borderRadius": "16px"
+  },
+  ".compose-button": {
+    "width": 236,
+    "height": 34,
+    "x": 8,
+    "y": 129,
+    "padding": "7px 68px",
+    "gap": "10px",
+    "borderRadius": "999px"
+  },
+  ".folder-navigation": {
+    "width": 236,
+    "height": 36,
+    "x": 8,
+    "y": 211,
+    "padding": "0px 16px",
+    "gap": "9px",
+    "borderRadius": "9px"
+  },
+  ".mail-main": {
+    "width": 1180,
+    "height": 900,
+    "x": 260,
+    "y": 0,
+    "padding": "0px",
+    "gap": "normal",
+    "borderRadius": "0px"
+  },
+  ".mail-toolbar": {
+    "width": 1180,
+    "height": 58,
+    "x": 260,
+    "y": 0,
+    "padding": "20px 16px 0px",
+    "gap": "9px",
+    "borderRadius": "0px"
+  },
+  ".mail-toolbar-inner": {
+    "width": 756,
+    "height": 38,
+    "x": 276,
+    "y": 20,
+    "padding": "0px",
+    "gap": "10px",
+    "borderRadius": "0px"
+  },
+  ".search-box": {
+    "width": 672,
+    "height": 38,
+    "x": 276,
+    "y": 20,
+    "padding": "8px 16px",
+    "gap": "6px",
+    "borderRadius": "999px"
+  },
+  ".mail-list": {
+    "width": 1148,
+    "height": 168,
+    "x": 276,
+    "y": 58,
+    "padding": "0px",
+    "gap": "normal",
+    "borderRadius": "0px"
+  },
+  ".mail-list tbody tr": {
+    "width": 1148,
+    "height": 56,
+    "x": 276,
+    "y": 58,
+    "padding": "0px 24px",
+    "gap": "48px",
+    "borderRadius": "0px"
+  }
+}

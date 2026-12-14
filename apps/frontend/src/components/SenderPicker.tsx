@@ -3,9 +3,10 @@ import { configureSenderLimits, configureSenderSmtp, createSender, listSenders }
 import type { Sender } from '../types';
 import { Notice } from './ui';
 
-export function SenderPicker({ senders, value, onChange, onSendersChanged, disabled = false }: {
-  senders: Sender[]; value: string; onChange: (id: string) => void; onSendersChanged: (senders: Sender[]) => void; disabled?: boolean;
+export function SenderPicker({ senders, value, onChange, onSendersChanged, disabled = false, compact = false }: {
+  senders: Sender[]; value: string; onChange: (id: string) => void; onSendersChanged: (senders: Sender[]) => void; disabled?: boolean; compact?: boolean;
 }) {
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const [editing, setEditing] = useState(false);
   const [name, setName] = useState(''); const [email, setEmail] = useState('');
@@ -27,7 +28,7 @@ export function SenderPicker({ senders, value, onChange, onSendersChanged, disab
     try {
       let sender = editing && selected ? selected : await createSender({ name: name.trim(), email: email.trim() });
       if (!editing) setAdding(true);
-      onSendersChanged([...senders.filter((entry) => entry.id !== sender.id), sender]); onChange(sender.id);
+      onChange(sender.id); onSendersChanged([...senders.filter((entry) => entry.id !== sender.id), sender]);
       if (independent && password) sender = await configureSenderSmtp(sender.id, { username: username.trim(), password });
       sender = await configureSenderLimits(sender.id, { maxEmailsPerHour, minDelayMs });
       onSendersChanged([...senders.filter((entry) => entry.id !== sender.id), sender]);
@@ -38,13 +39,15 @@ export function SenderPicker({ senders, value, onChange, onSendersChanged, disab
       setError(apiError.response?.data?.error || 'Sender may have been saved, but configuration or refresh failed. Retry to finish setup.');
     } finally { setPassword(''); setBusy(false); }
   };
-  return <div className="sender-picker">
-    <label htmlFor="compose-sender" className="mb-2 block text-sm text-slate-700">Sender</label>
+  return <div className={`sender-picker ${compact ? 'sender-picker-compact' : ''}`}>
+    <label htmlFor="compose-sender" className="mb-2 block text-sm text-slate-700">{compact ? 'From' : 'Sender'}</label>
     {!senders.length && <p className="text-sm text-muted" role="status">No senders yet. Add your first sender to schedule emails.</p>}
-    <select id="compose-sender" className="field" value={value} disabled={disabled || busy} onChange={(event) => { onChange(event.target.value); setEditing(false); setPassword(''); }}>
+    <select aria-label="Sender" id="compose-sender" className="field" value={value} disabled={disabled || busy} onChange={(event) => { onChange(event.target.value); setEditing(false); setPassword(''); }}>
       <option value="">Select a sender</option>
-      {senders.map((sender) => <option key={sender.id} value={sender.id}>{sender.name} · {sender.email}</option>)}
+      {senders.map((sender) => <option key={sender.id} value={sender.id} aria-label={`${sender.name} · ${sender.email}`}>{compact ? sender.email : `${sender.name} · ${sender.email}`}</option>)}
     </select>
+    {compact && <button type="button" className="sender-options-toggle" disabled={disabled || busy} aria-expanded={optionsOpen} onClick={() => setOptionsOpen(!optionsOpen)}>Sender options</button>}
+    <div className="sender-management" hidden={compact && !optionsOpen && senders.length > 0}>
     {selected && <p className="text-xs text-muted">{selected.smtpMode === 'account' ? 'Independent Ethereal account' : 'Environment SMTP compatibility account'}</p>}
     <div className="flex gap-4">
       <button type="button" className="text-xs font-medium text-aqua hover:underline" disabled={disabled || busy} onClick={() => { setAdding((current) => !current); setEditing(false); }}>{adding ? 'Hide sender form' : '＋ Add sender'}</button>
@@ -64,5 +67,6 @@ export function SenderPicker({ senders, value, onChange, onSendersChanged, disab
       <button type="button" className="ghost" onClick={() => void save()}>{busy ? 'Saving sender…' : editing ? 'Save settings' : 'Save sender'}</button>
     </fieldset>}
     {error && <Notice>{error}</Notice>}
+    </div>
   </div>;
 }

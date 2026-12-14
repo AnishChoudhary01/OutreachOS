@@ -1,12 +1,26 @@
 import { test, expect, type Page } from '@playwright/test';
 import { randomUUID } from 'node:crypto';
 import { resolve } from 'node:path';
+import { writeFileSync } from 'node:fs';
 import { assertIntegrationEnvironment } from '../../backend/src/config/integrationGuard.js';
 assertIntegrationEnvironment(process.env);
 if (process.env.BROWSER_TEST_AUTHORIZED !== 'true') throw new Error('Use the guarded browser launcher');
 let db: typeof import('../../backend/src/db.js').prisma;
 const owner = process.env.BROWSER_OWNER_ID!;
-async function shot(page: Page, name: string) { await page.screenshot({ path: resolve(`artifacts/browser-verification/current/${name}.png`), fullPage: false }); }
+async function shot(page: Page, name: string) {
+  if (name === 'scheduled-desktop' || name === 'sent-desktop') {
+    const measurements = await page.evaluate(() => Object.fromEntries(['.sidebar','.profile','.compose-button','.folder-navigation','.mail-main','.mail-toolbar','.mail-toolbar-inner','.search-box','.mail-list','.mail-list tbody tr'].map(selector => {
+      const el = document.querySelector(selector)!; const r = el.getBoundingClientRect(); const c = getComputedStyle(el);
+      return [selector,{width:r.width,height:r.height,x:r.x,y:r.y,padding:c.padding,gap:c.gap,borderRadius:c.borderRadius}];
+    })));
+    writeFileSync(resolve(`artifacts/browser-verification/current/${name}-measurements.json`),JSON.stringify(measurements,null,2));
+    for (const [selector,width,height] of [['.sidebar',260,900],['.profile',236,56],['.compose-button',236,34],['.folder-navigation',236,36],['.mail-main',1180,900],['.mail-toolbar',1180,58],['.mail-toolbar-inner',756,38],['.search-box',672,38],['.mail-list',1148,undefined],['.mail-list tbody tr',1148,56]] as const) {
+      expect(measurements[selector].width,selector+' width').toBe(width);
+      if(height !== undefined && selector !== '.mail-main') expect(measurements[selector].height,selector+' height').toBe(height);
+    }
+  }
+  await page.screenshot({ path: resolve(`artifacts/browser-verification/current/${name}.png`), fullPage: false });
+}
 async function openCompose(page: Page) { await page.getByRole('button', { name: 'Compose', exact: true }).click(); await expect(page.getByRole('dialog', { name: 'Compose New Email' })).toBeVisible(); }
 async function fields(page: Page, subject = `Browser campaign ${randomUUID()}`) { await page.getByLabel('To', { exact: true }).fill('recipient@example.test'); await page.getByLabel('Subject', { exact: true }).fill(subject); await page.getByLabel('Email body', { exact: true }).fill('A controlled browser-test message. No SMTP worker is running.'); return subject; }
 test.beforeAll(async () => { ({ prisma: db } = await import('../../backend/src/db.js')); });
@@ -128,4 +142,33 @@ test('expired sessions and unavailable authentication show actionable errors', a
   await page.route('**/api/auth/me',(route)=>route.fulfill({status:503,json:{error:'Controlled backend outage'}})); await page.goto('/dashboard');
   await expect(page.getByRole('heading',{name:'Unable to connect'})).toBeVisible(); await shot(page,'backend-error'); await page.unroute('**/api/auth/me'); await page.getByRole('button',{name:'Try again',exact:true}).click(); await expect(page.getByRole('heading',{name:'Scheduled emails'})).toBeVisible();
   await db.session.updateMany({where:{userId:owner},data:{expiresAt:new Date(0)}}); await expect(page).toHaveURL(/\/login/, { timeout: 12000 });
+});
+
+
+test('compose reference layout, recipient editing and send-later apply/cancel', async ({ page }) => {
+  await page.goto('/dashboard'); await openCompose(page);
+  await expect(page.getByLabel('Sender', { exact:true })).not.toHaveValue('');
+  await shot(page,'compose-reference-empty');
+  const toggle=page.getByRole('button',{name:'Send later',exact:true});
+  await toggle.click();
+  const input=page.locator('#compose-start');
+  const original=await input.inputValue();
+  await input.fill('2099-12-20T10:30');
+  await page.getByRole('region',{name:'Send later',exact:true}).getByRole('button',{name:'Cancel',exact:true}).click();
+  await toggle.click(); await expect(input).toHaveValue(original);
+  await input.fill('2099-12-20T10:30');
+  await page.getByRole('button',{name:'Done',exact:true}).click();
+  await toggle.click(); await expect(input).toHaveValue('2099-12-20T10:30');
+  await page.getByRole('button',{name:'Tomorrow, 10:00 AM',exact:true}).click();
+  await shot(page,'compose-reference-schedule');
+  await page.keyboard.press('Escape'); await expect(input).toHaveCount(0);
+  await expect(page.getByRole('dialog',{name:'Compose New Email'})).toBeVisible();
+  await page.locator('input[type=file]').setInputFiles({name:'reference.csv',mimeType:'text/csv',buffer:Buffer.from('Email\nfirst@example.test\nsecond@example.test\nthird@example.test\nfourth@example.test\nfifth@example.test\nsixth@example.test\nseventh@example.test')});
+  const chips=page.getByRole('button',{name:'Edit recipients',exact:true});
+  await expect(chips).toContainText('+4'); await shot(page,'compose-reference-recipients');
+  await chips.click(); await expect(page.getByLabel('To',{exact:true})).toBeFocused();
+  await page.getByLabel('To',{exact:true}).fill('updated@example.test');
+  await page.getByLabel('Subject',{exact:true}).focus();
+  await expect(chips).toContainText('updated@example.test');
+  await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0);
 });
