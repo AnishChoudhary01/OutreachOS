@@ -83,5 +83,5 @@ export function createRateLimiter({ redis = producerRedis, namespace = env.RATE_
   }, acknowledgeAlert: async (r) => { await redis.eval("redis.call('HDEL',KEYS[1],'alert'); if redis.call('HGET',KEYS[1],'state')=='done' then redis.call('EXPIRE',KEYS[1],3660) end; return 1", 1, keys(r)[6]); }, check: (r) => evaluate(r, false), reserve: (r) => evaluate(r, true), finish: async (r) => { await redis.eval(finishScript, 11, ...keys(r), r.token, clock ? clock() : ''); } };
 }
 export const rateLimiter = createRateLimiter();
-// Compatibility type for Phase 2's controlled test transports; production uses the full controller.
+// Compatibility type for controlled delivery-reliability test transports; production uses the full controller.
 export type LegacyReserve = (senderId: string, minDelayMs: number, hourlyLimit: number) => Promise<{ allowed: boolean; retryAt: number; reason?: RateReason }>;

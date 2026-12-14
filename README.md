@@ -1,17 +1,17 @@
 # OutreachOS
 
-## Phase 6A local deployment
+## Local development and deployment
 
-The original database has migrations 0001-0006, Redis uses AOF with appendfsync=always, and search uses outreachos-emails-v2. See [deployment report and provider setup](docs/phase6a-deployment.md) and [security audit](docs/phase6a-security-audit.md). Provider credentials remain unconfigured; keep the delivery worker stopped.
+The original database has migrations 0001-0006, Redis uses AOF with appendfsync=always, and search uses outreachos-emails-v2. See [deployment report and provider setup](docs/deployment-guide.md) and [security audit](docs/dependency-security-audit.md). Provider credentials belong only in ignored local configuration. See the Google OAuth and Ethereal verification reports for the last recorded live results; Slack verification remains separate.
 
 
-## Phase 3 status
+## Scheduling, rate limiting and SMTP
 
-Distributed sender/global/campaign quotas, durable SMTP spacing gates and encrypted independent Ethereal accounts are implemented. See [Phase 3 policy](docs/phase3-policy.md) for exact accounting, cooldown, retention and account setup.
+Distributed sender/global/campaign quotas, durable SMTP spacing gates and encrypted independent Ethereal accounts are implemented. See [rate-limiting policy](docs/rate-limiting-and-concurrency.md) for exact accounting, cooldown, retention and account setup.
 
-Scheduling commits durable queue intent with each email. API/worker processes continuously repair queue handoff, and workers use fenced delivery leases and explicit uncertain outcomes. See [Phase 2 reliability](docs/phase2-reliability.md) for state transitions, recovery, tests, and deployment.
+Scheduling commits durable queue intent with each email. API/worker processes continuously repair queue handoff, and workers use fenced delivery leases and explicit uncertain outcomes. See [delivery reliability](docs/scheduling-and-delivery-reliability.md) for state transitions, recovery, tests, and deployment.
 
-Phase 6A applied the reviewed migrations after explicit approval and a verified backup. Approved Redis recreation retained its volume. The original delivery worker remains stopped; real Ethereal delivery is unverified.
+Deployment preparation applied reviewed migrations after approval and a verified backup; Redis recreation retained its volume. Subsequent live verification confirmed Google login and two Ethereal-captured messages through one independent sender. These are dated verification results, not a claim about currently running processes.
 
 OutreachOS is a full-stack email scheduling and delivery platform. It uses PostgreSQL as the source of truth, Redis and BullMQ for durable delayed jobs, Ethereal SMTP for test delivery, Google OAuth for authentication, Slack for rate-limit notifications, Elasticsearch for search, and React/Vite for the dashboard.
 
@@ -83,7 +83,7 @@ Important variables include:
 | `FRONTEND_ORIGIN` | Credentialed frontend origin |
 | `SLACK_CLIENT_ID`, `SLACK_CLIENT_SECRET` | Slack OAuth credentials |
 | `SLACK_REDIRECT_URI` | Slack callback URL |
-| `SLACK_NOTIFICATION_CHANNEL` | Slack channel for rate-limit notifications |
+| `SLACK_NOTIFICATION_CHANNEL` | Legacy compatibility setting; current channels are saved per workspace connection |
 | `TOKEN_ENCRYPTION_KEY` | Encryption key for stored Slack tokens |
 | `ELASTICSEARCH_URL` | Elasticsearch endpoint |
 | `BULL_BOARD_ADMIN_EMAILS` | Comma-separated Bull Board administrators |
@@ -101,10 +101,10 @@ npm run prisma:migrate
 
 The migrations are:
 
-- `prisma/migrations/0001_init`: Phase 1 scheduling schema
+- `prisma/migrations/0001_init`: initial scheduling schema
 - `prisma/migrations/0002_phase2`: users, sessions, OAuth state, Slack connections, ownership, and Elasticsearch outbox
 
-Existing Phase 1 records are assigned to a `legacy-owner` account during the Phase 2 migration when necessary.
+Existing initial-schema records are assigned to a `legacy-owner` account during the ownership migration when necessary.
 
 ## Running the application
 
@@ -170,7 +170,7 @@ Content-Type: application/json
 Other endpoints:
 
 - `GET /api/senders`
-- `POST /api/senders` — create an owned logical sender with `{ name, email }`; duplicate active owned addresses return the existing sender
+- `POST /api/senders` â€” create an owned logical sender with `{ name, email }`; duplicate active owned addresses return the existing sender
 - `GET /api/emails/scheduled?page=1&limit=25`
 - `GET /api/emails/sent?page=1&limit=25`
 - `GET /api/emails/:id`
@@ -190,7 +190,7 @@ Slack connection endpoints:
 - `GET /api/auth/slack/connection`
 - `DELETE /api/auth/slack/:id`
 
-The application requests the `chat:write` scope. Configure a channel that the installed Slack bot can access using `SLACK_NOTIFICATION_CHANNEL`. When an hourly sender limit is reached, a Redis `SET NX` key deduplicates notifications across workers. Slack failures never block email scheduling.
+The application requests the `chat:write` bot scope. Connect the workspace and save its channel ID through Workspace settings; channels are stored per owner connection. `SLACK_NOTIFICATION_CHANNEL` is a legacy compatibility setting and is not used by the current notification flow. PostgreSQL exhaustion-episode outboxes, Redis reservation snapshots and connection revisions provide durable capture, retry and deduplication. Slack failures never roll back email scheduling or SMTP delivery. See [live OAuth and notification verification](docs/slack-oauth-and-notifications.md) for actual provider evidence, disconnect/reconnect results and delivery limitations.
 
 ## Search and indexing
 
@@ -274,15 +274,17 @@ The deterministic test suite covers configuration, scheduling validation, recipi
 
 ## Known limitations
 
-- Infrastructure connectivity is checked independently with `npm run check:infra`. Google OAuth, Slack delivery, application Elasticsearch indexing/search, BullMQ execution, and Ethereal delivery still require separate live application verification. See the setup guide for exact callbacks and credential requirements.
+- Infrastructure connectivity is checked independently with `npm run check:infra`. See the dated Google OAuth and Ethereal reports for completed live verification and outstanding multi-account coverage; live Slack OAuth and a genuine sender-limit alert are recorded in [Slack verification](docs/slack-oauth-and-notifications.md), including remaining limitations. See [the deployment guide](docs/deployment-guide.md), [Google OAuth](docs/google-oauth.md) and [Ethereal SMTP](docs/ethereal-smtp.md) for callbacks, credentials and dated live verification.
 - Boolean settings accept only literal `true` / `false`. Local SMTP 587 uses `false` with required STARTTLS; production requires secure cookies and HTTPS.
 - Root `.env` is shared by backend/worker and Vite (only `VITE_*` is exposed). Run Prisma/Compose commands from the repository root.
-- Legacy queue identities and undocumented attempts remain blocked for manual review. Distributed quotas and SMTP spacing use the Phase 3 policy; uncertain sender gates require review. Slack notification delivery and continuous indexing remain Phase 4 work.
+- Legacy queue identities and undocumented attempts remain blocked for manual review. Distributed quotas and SMTP spacing use the rate-limiting policy; uncertain sender gates require review. Slack notification delivery and continuous indexing use durable notification and search outboxes.
 - The supplied Figma URL was inaccessible through the available inspection tool, so the frontend is a polished approximation rather than a pixel-verified reproduction.
 - Bull Board requires the administrator email allowlist to be configured explicitly.
-- Elasticsearch indexing is eventually consistent and depends on worker startup recovery or manual reindexing.
+- Elasticsearch indexing is eventually consistent; API and worker consumers continuously drain durable indexing intent.
 - The frontend uses pagination and does not attempt to render thousands of email rows at once. Actual delivery of 1,000 emails through Ethereal is not required.
 
-Phase 4 Slack lifecycle, durable notification delivery, continuous search indexing, and safe deployment: [policy and operations](docs/phase4-integrations.md).
+Slack lifecycle, durable notification delivery, continuous search indexing, and safe deployment: [policy and operations](docs/slack-and-elasticsearch.md).
 
-Phase 5 frontend, authentication, screenshot references, production bundle analysis and guarded browser tests: [frontend validation guide](docs/phase5-frontend.md).
+Frontend, authentication, screenshot references, production bundle analysis and guarded browser tests: [frontend validation guide](docs/frontend-implementation.md).
+
+Documentation organization, compatibility exceptions and cleanup verification: [repository organization](docs/repository-organization.md).

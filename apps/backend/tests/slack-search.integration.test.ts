@@ -4,8 +4,8 @@ import { Client } from '@elastic/elasticsearch';
 import { assertIntegrationEnvironment } from '../src/config/integrationGuard.js';
 const enabled = process.env.RUN_INTEGRATION_TESTS === 'true';
 const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
-async function until(check: () => Promise<unknown>, timeout = 20000) { const end = Date.now() + timeout; while (Date.now() < end) { if (await check()) return; await sleep(50); } throw new Error('Phase 4 condition timed out'); }
-describe.skipIf(!enabled)('Phase 4 isolated Slack and real Elasticsearch', () => {
+async function until(check: () => Promise<unknown>, timeout = 20000) { const end = Date.now() + timeout; while (Date.now() < end) { if (await check()) return; await sleep(50); } throw new Error('Slack/search integration condition timed out'); }
+describe.skipIf(!enabled)('Slack/search integration isolated Slack and real Elasticsearch', () => {
   let db: typeof import('../src/db.js').prisma;
   let searchModule: typeof import('../src/services/search.js');
   let slack: typeof import('../src/services/slack.js');
@@ -34,9 +34,9 @@ describe.skipIf(!enabled)('Phase 4 isolated Slack and real Elasticsearch', () =>
     client = new Client({ node: process.env.ELASTICSEARCH_URL || 'http://127.0.0.1:9200', requestTimeout: 5000, maxRetries: 0 });
   });
   beforeEach(async () => {
-    owner = (await db.user.create({ data: { email: `${randomUUID()}@phase4.test`, name: 'Owner' } })).id;
-    other = (await db.user.create({ data: { email: `${randomUUID()}@phase4.test`, name: 'Other' } })).id;
-    sender = (await db.sender.create({ data: { ownerId: owner, name: 'Copper Sender', email: `${randomUUID()}@phase4.test` } })).id;
+    owner = (await db.user.create({ data: { email: `${randomUUID()}@integrations.test`, name: 'Owner' } })).id;
+    other = (await db.user.create({ data: { email: `${randomUUID()}@integrations.test`, name: 'Other' } })).id;
+    sender = (await db.sender.create({ data: { ownerId: owner, name: 'Copper Sender', email: `${randomUUID()}@integrations.test` } })).id;
     index = `outreachos-integration-${randomUUID()}`; namespace = `${process.env.RATE_LIMIT_NAMESPACE}-${randomUUID()}`;
     service = searchModule.createSearchService({ db, client, index }); provider.mockReset(); provider.mockImplementation(async () => new Response(JSON.stringify({ ok: true }), { status: 200 }));
   });
@@ -240,6 +240,6 @@ describe.skipIf(!enabled)('Phase 4 isolated Slack and real Elasticsearch', () =>
     const indexedIds = new Set(ids); const missingIds = result.emails.filter((email) => !indexedIds.has(email.id)).length;
     const searchable = (await service.search(owner, 'telescope', undefined, 1, 100))!.total;
     const evidence = { postgresEmails: result.emails.length, indexingIntents: intents, indexed: count, missing: missingIds, duplicateIdentities: ids.length - new Set(ids).size, injectedFailedOperations: failedOperations, remainingFailedIntents: await db.emailIndexOutbox.count({ where: { userId: owner, processedAt: null } }), statusMismatches: wrongStatus, searchMatches: searchable, durationMs: recoveredAt - started, recoveryMs: recoveredAt - recoveryStart };
-    console.log('PHASE4_INDEX_EVIDENCE', JSON.stringify(evidence)); expect(evidence).toMatchObject({ postgresEmails: 1000, indexed: 1000, missing: 0, duplicateIdentities: 0, remainingFailedIntents: 0, statusMismatches: 0, searchMatches: 1000 });
+    console.log('SEARCH_INDEX_EVIDENCE', JSON.stringify(evidence)); expect(evidence).toMatchObject({ postgresEmails: 1000, indexed: 1000, missing: 0, duplicateIdentities: 0, remainingFailedIntents: 0, statusMismatches: 0, searchMatches: 1000 });
   }, 120000);
 });

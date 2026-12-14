@@ -1,15 +1,17 @@
-# Phase 1A setup and compatibility guide
+# Initial application setup and compatibility history
 
-This is the historical Phase 1A guide. For current state-machine/recovery behavior and the staged migration, see [Phase 2 reliability](phase2-reliability.md). Do not start current code against the original database before approved Phase 2 migration deployment.
+> Historical initial-setup checkpoint: the limitations and worker warnings below describe the implementation at that time. Use [the deployment guide](deployment-guide.md) and [delivery reliability](scheduling-and-delivery-reliability.md) for current setup and recovery behavior.
 
-Phase 1A corrects configuration, queue identity generation, and sender provisioning. It does **not** make delivery recovery, multi-worker operation, rate limiting, Slack alert behavior, or Elasticsearch indexing production-ready. No live integration is implied by passing unit tests.
+This is the historical initial application setup guide. For current state-machine/recovery behavior and the staged migration, see [delivery reliability](scheduling-and-delivery-reliability.md). Do not start current code against the original database before approved delivery reliability migration deployment.
+
+Initial application setup corrects configuration, queue identity generation, and sender provisioning. It does **not** make delivery recovery, multi-worker operation, rate limiting, Slack alert behavior, or Elasticsearch indexing production-ready. No live integration is implied by passing unit tests.
 
 ## 1. Preserve existing state
 
 - Keep the existing root `.env`; edit only the settings you intend to change. Create it from `.env.example` only if it does not exist.
 - Keep the Compose project name and both named volumes unchanged. Do not use `docker compose down -v`, `docker volume rm`, database resets, or Redis flush commands.
-- Keep workers stopped during setup and legacy review. Starting the current worker can process existing scheduled records and still marks all `processing` records failed at startup. That recovery defect belongs to the next phase.
-- No migration is required for the Phase 1A code/schema changes. The two existing migrations still apply to a fresh database. Before applying them to an existing deployment, back up and check its migration history and ownership mapping.
+- Keep workers stopped during setup and legacy review. Starting the current worker can process existing scheduled records and still marks all `processing` records failed at startup. That recovery defect belongs to the subsequent reliability work.
+- No migration is required for the initial application setup code/schema changes. The two existing migrations still apply to a fresh database. Before applying them to an existing deployment, back up and check its migration history and ownership mapping.
 
 Run commands from PowerShell in the repository root:
 
@@ -18,7 +20,7 @@ Set-Location C:\Users\anish\OutreachOS
 if (-not (Test-Path -LiteralPath .env)) { Copy-Item .env.example .env }
 ```
 
-Node 22.11+ and the existing npm dependencies are required. On a fresh checkout, use `npm ci`, then `npm run prisma:generate`. Neither command was needed to add dependencies in Phase 1A.
+Node 22.11+ and the existing npm dependencies are required. On a fresh checkout, use `npm ci`, then `npm run prisma:generate`. Neither command was needed to add dependencies in initial application setup.
 
 ## 2. Root environment loading
 
@@ -36,7 +38,7 @@ Only `VITE_*` variables are public browser configuration. Set `VITE_API_URL=http
 Booleans accept **only** lowercase `true` or `false`. Missing `COOKIE_SECURE` and `ETHEREAL_SECURE` default to `false`; empty strings, `0`, `1`, and other spellings are errors.
 
 - Local HTTP: `NODE_ENV=development`, `COOKIE_SECURE=false`. Existing cookie code uses HttpOnly, SameSite=Lax, without Secure.
-- Production: `NODE_ENV=production`, `COOKIE_SECURE=true`, HTTPS frontend, and HTTPS callbacks for configured OAuth providers. Existing cookie code uses HttpOnly, Secure, SameSite=None. Set strong secrets. Broader CSRF/session hardening remains outside this phase.
+- Production: `NODE_ENV=production`, `COOKIE_SECURE=true`, HTTPS frontend, and HTTPS callbacks for configured OAuth providers. Existing cookie code uses HttpOnly, Secure, SameSite=None. Set strong secrets. Broader CSRF/session hardening remains outside this verification.
 - Ethereal default: `ETHEREAL_PORT=587`, `ETHEREAL_SECURE=false`; SMTP upgrades with required STARTTLS.
 - An SMTP endpoint explicitly using implicit TLS: port 465 with `ETHEREAL_SECURE=true`. Confirm that the chosen provider supports that endpoint; no provider connection was tested.
 - Known incompatible 587/true and 465/false combinations fail configuration validation.
@@ -70,7 +72,7 @@ docker compose exec -T redis redis-cli ping
 docker compose exec -T redis redis-cli CONFIG GET appendonly
 ```
 
-`up` may recreate containers to apply the localhost port binding but retains existing named volumes. It must not be used with a different project name that silently creates another set of volumes. No services were started/stopped by Phase 1A implementation.
+`up` may recreate containers to apply the localhost port binding but retains existing named volumes. It must not be used with a different project name that silently creates another set of volumes. No services were started/stopped by initial application setup implementation.
 
 Expected host configuration for the supplied local-development Compose defaults:
 
@@ -94,7 +96,7 @@ npm run prisma:migrate
 
 For an existing database, first inspect migration state with `npx --no-install prisma migrate status`; review/back up before applying pending migrations. Do not run reset or `db push --force-reset`.
 
-## 4. Required credentials for Phase 1B verification
+## 4. Required credentials for provider configuration verification
 
 Configure these privately in the root `.env`; do not paste their values into reports or browser variables:
 
@@ -129,7 +131,7 @@ npm run dev:api
 npm run dev:frontend
 ```
 
-Open `http://localhost:5173`, sign in with Google, open Compose, add a sender, and verify it is selected. The UI refreshes the owned sender list after creation. Scheduling submits real records/jobs; do this only as part of the explicitly planned Phase 1B live verification. **Do not start `dev:worker` against existing data merely to check startup.**
+Open `http://localhost:5173`, sign in with Google, open Compose, add a sender, and verify it is selected. The UI refreshes the owned sender list after creation. Scheduling submits real records/jobs; do this only as part of the explicitly planned provider configuration live verification. **Do not start `dev:worker` against existing data merely to check startup.**
 
 ## 5. Configuration for later integration verification
 
@@ -168,7 +170,7 @@ The conservative choice is to leave historical/ambiguous records untouched. If a
 4. Only when there is no queue job under either identity and the record is proven never attempted, update **that one row's** `bullmqJobId` to `stableJobId(email.id)` in a transaction, using an optimistic condition on its old ID, `status='scheduled'`, `attemptCount=0`, and null sent/message fields. Do not change status, recipient, payload, or timestamps. If the condition matches no row, stop and review again.
 5. Read back and record the mapping. Perform any enqueue later in a controlled verification/recovery task, after the worker recovery risks have been addressed. Do not delete or rename existing queue jobs.
 
-This procedure is deliberately not executed by Phase 1A. No schema migration is necessary; safe record-by-record review takes precedence over bulk SQL.
+This procedure is deliberately not executed by initial application setup. No schema migration is necessary; safe record-by-record review takes precedence over bulk SQL.
 
 ## 8. Safe automated validation
 

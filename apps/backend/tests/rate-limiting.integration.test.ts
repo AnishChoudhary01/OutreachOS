@@ -12,10 +12,10 @@ const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 async function until(check: () => Promise<unknown>, timeout = 20000) {
   const end = Date.now() + timeout;
   while (Date.now() < end) { try { const value = await check(); if (value) return value; } catch { /* controlled reconnect */ } await sleep(50); }
-  throw new Error('Phase 3 isolated condition timed out');
+  throw new Error('Rate limiting isolated condition timed out');
 }
 
-describe.skipIf(!enabled)('Phase 3 isolated quotas, spacing and SMTP accounts', () => {
+describe.skipIf(!enabled)('Rate limiting isolated quotas, spacing and SMTP accounts', () => {
   let db: typeof import('../src/db.js').prisma;
   let queue: typeof import('../src/queues/emailQueue.js').emailQueue;
   let redis: typeof import('../src/queues/redis.js').producerRedis;
@@ -47,12 +47,12 @@ describe.skipIf(!enabled)('Phase 3 isolated quotas, spacing and SMTP accounts', 
     execFileSync('docker', ['compose', '-p', 'outreachos-integration', '--env-file', '.env.integration', '-f', 'docker-compose.integration.yml', action, 'redis'], { stdio: 'pipe', timeout: 60000 });
   }
   async function addSender(label: string, limit = 100, delay = 0) {
-    const result = await db.sender.create({ data: { ownerId: owner, name: label, email: `${randomUUID()}@phase3.test`, maxEmailsPerHour: limit, minDelayMs: delay } });
+    const result = await db.sender.create({ data: { ownerId: owner, name: label, email: `${randomUUID()}@rate-limiting.test`, maxEmailsPerHour: limit, minDelayMs: delay } });
     await senderService.configureSenderSmtp(owner, result.id, { username: label, password: `test-only-${randomUUID()}` });
     return result.id;
   }
   async function plan(senderId = sender, count = 1, hourly = 100, delay = 0, start = new Date(Date.now() + 1000)) {
-    return schedule({ ownerId: owner, senderId, recipients: Array.from({ length: count }, (_, i) => `${randomUUID()}-${i}@example.com`), subject: 'Phase 3 controlled SMTP', body: 'In-memory transport', startTime: start, maxEmailsPerHour: hourly, delayBetweenEmailsMs: delay, idempotencyKey: randomUUID() });
+    return schedule({ ownerId: owner, senderId, recipients: Array.from({ length: count }, (_, i) => `${randomUUID()}-${i}@example.com`), subject: 'Rate limiting controlled SMTP', body: 'In-memory transport', startTime: start, maxEmailsPerHour: hourly, delayBetweenEmailsMs: delay, idempotencyKey: randomUUID() });
   }
   async function enqueueAll() {
     const loop = reconcile({ batchSize: 250, recheckMs: 60000 });
@@ -62,7 +62,7 @@ describe.skipIf(!enabled)('Phase 3 isolated quotas, spacing and SMTP accounts', 
   function worker(options: import('../src/workers/emailWorker.js').ProcessorOptions = {}) {
     const instance = startWorker({ deliver, resolveTransport: accounts.resolveSenderSmtp, rate: controller(), notify: async () => undefined, ...options }); workers.push(instance); return instance;
   }
-  async function child(mode = 'phase3', extra: Record<string, string> = {}) {
+  async function child(mode = 'rate-limited-worker', extra: Record<string, string> = {}) {
     const instance = fork(fileURLToPath(new URL('./fixtures/process.ts', import.meta.url)), [mode], { execArgv: ['--import', 'tsx'], env: { ...process.env, RATE_LIMIT_NAMESPACE: namespace, DELIVERY_LEASE_MS: '10000', QUEUE_RECHECK_MS: '60000', RECONCILIATION_INTERVAL_MS: '1000', RECONCILIATION_BATCH_SIZE: '100', ...extra }, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] }); children.push(instance);
     const events: Event[] = []; instance.on('message', (event) => events.push(event as Event));
     await until(async () => events.some((event) => event.event === 'ready'), 30000);
@@ -82,7 +82,7 @@ describe.skipIf(!enabled)('Phase 3 isolated quotas, spacing and SMTP accounts', 
   });
   beforeEach(async () => {
     namespace = `${process.env.RATE_LIMIT_NAMESPACE}-${randomUUID()}`;
-    const user = await db.user.create({ data: { email: `${randomUUID()}@phase3.test`, name: 'Phase 3 test' } }); owner = user.id;
+    const user = await db.user.create({ data: { email: `${randomUUID()}@rate-limiting.test`, name: 'Rate limiting test' } }); owner = user.id;
     sender = await addSender('account-a'); observations.length = 0; deliver.mockClear(); active = 0; peak = 0;
   });
   afterEach(async () => {
@@ -227,7 +227,7 @@ describe.skipIf(!enabled)('Phase 3 isolated quotas, spacing and SMTP accounts', 
     expect((await controller().check(request({ senderLimit: 2 }))).reason).toBe('sender_hourly');
   });
   it('repairs proven completed gates but retains uncertain in-flight gates after a real worker crash', async () => {
-    await plan(); await enqueueAll(); const first=await child('phase3-crash'); await until(async()=>first.events.some(event=>event.event==='smtp'));
+    await plan(); await enqueueAll(); const first=await child('rate-limited-crash'); await until(async()=>first.events.some(event=>event.event==='smtp'));
     first.instance.kill('SIGKILL'); await until(async()=>first.instance.signalCode!==null||first.instance.exitCode!==null);
     await db.email.updateMany({where:{ownerId:owner,status:'processing'},data:{claimExpiresAt:new Date(0)}}); await states.recoverExpiredClaims(db); await gates.repairSendingState(db,controller());
     expect((await db.sender.findUniqueOrThrow({where:{id:sender}})).smtpGateToken).not.toBeNull();
@@ -251,7 +251,7 @@ describe.skipIf(!enabled)('Phase 3 isolated quotas, spacing and SMTP accounts', 
     await db.emailQueueOutbox.updateMany({where:{email:{ownerId:owner}},data:{nextCheckAt:new Date(0)}}); // Common ready-time backlog, interleaved by deterministic email-ID ordering.
     await enqueueAll();
     const beforeJobs=await queue.getJobs(['delayed','waiting'],0,1100); expect(beforeJobs).toHaveLength(1000);
-    const startup=performance.now(); const processes=[]; for(let i=0;i<4;i++) processes.push(await child('phase3-load',{WORKER_CONCURRENCY:'4',MAX_EMAILS_PER_HOUR_GLOBAL:'20'}));
+    const startup=performance.now(); const processes=[]; for(let i=0;i<4;i++) processes.push(await child('rate-limited-load',{WORKER_CONCURRENCY:'4',MAX_EMAILS_PER_HOUR_GLOBAL:'20'}));
     const started=performance.now(); let peakActiveJobs=0; let sampling=false;
     const sampler=setInterval(()=>{ if(sampling) return; sampling=true; void queue.getActiveCount().then(count=>{peakActiveJobs=Math.max(peakActiveJobs,count);}).catch(()=>undefined).finally(()=>{sampling=false;}); },100); loadSampler=sampler; sampler.unref();
     for (const process of processes) process.instance.send('begin');
@@ -264,6 +264,6 @@ describe.skipIf(!enabled)('Phase 3 isolated quotas, spacing and SMTP accounts', 
     for(const identity of ['account-a','account-b','account-c','account-d']) { const times=starts.filter(event=>event.sender===identity).map(event=>event.startedAt!).sort((a,b)=>a-b); if(times.length>8) senderViolations++; for(let i=1;i<times.length;i++) minInterval=Math.min(minInterval,times[i]-times[i-1]); }
     const sweep=[...events.filter(event=>event.event==='smtp_start').map(event=>({time:event.startedAt!,delta:1})),...events.filter(event=>event.event==='smtp').map(event=>({time:event.finishedAt!,delta:-1}))].sort((a,b)=>a.time-b.time||a.delta-b.delta); let current=0; let observedPeak=0; for(const event of sweep){current+=event.delta;observedPeak=Math.max(observedPeak,current);}
     const counts={scheduled:rows.length,jobs:(await queue.getJobs(['delayed','waiting','active','completed','failed'],0,1100)).length,attempts:starts.length,accepted:successes.length,deferred:rows.filter(row=>row.status==='scheduled'&&row.nextAttemptAt).length,failed:rows.filter(row=>row.status==='failed').length,uncertain:rows.filter(row=>row.status==='uncertain').length,duplicates,senderViolations,globalViolations:starts.length>20?1:0,minIntervalMs:Number.isFinite(minInterval)?minInterval:null,durationMs,startupMs:Math.round(started-startup),peakWorkerConcurrency:peakActiveJobs,peakObservedConcurrency:observedPeak,workersWithSubmissions:processes.filter(process=>process.events.some(event=>event.event==='smtp_start')).length,accounted:rows.filter(row=>row.status==='sent'||(row.status==='scheduled'&&row.nextAttemptAt)).length};
-    console.log('PHASE3_LOAD_EVIDENCE',JSON.stringify(counts)); expect(counts).toMatchObject({scheduled:1000,jobs:1000,attempts:20,accepted:20,deferred:980,failed:0,uncertain:0,duplicates:0,senderViolations:0,globalViolations:0,accounted:1000}); expect(minInterval).toBeGreaterThanOrEqual(30); expect(counts.workersWithSubmissions).toBeGreaterThanOrEqual(2);
+    console.log('RATE_LIMIT_LOAD_EVIDENCE',JSON.stringify(counts)); expect(counts).toMatchObject({scheduled:1000,jobs:1000,attempts:20,accepted:20,deferred:980,failed:0,uncertain:0,duplicates:0,senderViolations:0,globalViolations:0,accounted:1000}); expect(minInterval).toBeGreaterThanOrEqual(30); expect(counts.workersWithSubmissions).toBeGreaterThanOrEqual(2);
   },600000);
 });

@@ -4,7 +4,7 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { assertIntegrationEnvironment } from '../src/config/integrationGuard.js';
 const enabled = process.env.RUN_INTEGRATION_TESTS === 'true';
-describe.skipIf(!enabled)('Phase 5 isolated authentication and administration', () => {
+describe.skipIf(!enabled)('Authentication isolated authentication and administration', () => {
   let db: typeof import('../src/db.js').prisma; let auth: typeof import('../src/services/googleAuth.js'); let crypto: typeof import('../src/services/crypto.js'); let server: Server; let base: string; const owners: string[] = [];
   const profile = (sub = randomUUID(), email = `${randomUUID()}@auth.test`) => ({ sub, email, email_verified: true, name: 'Verified test owner' });
   const provider = (value: object) => vi.fn<typeof fetch>().mockResolvedValueOnce(new Response('{"access_token":"test-only-provider-token"}')).mockResolvedValueOnce(new Response(JSON.stringify(value)));

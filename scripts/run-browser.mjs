@@ -20,7 +20,7 @@ const { elastic, assertTestIndex } = await import('../apps/backend/src/services/
 const users = []; let backend; let frontend; let exitCode = 1;
 const waitExit = (child) => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once('exit', resolve); });
 try {
-  mkdirSync('artifacts/phase5', { recursive: true });
+  mkdirSync('artifacts/browser-verification/current', { recursive: true });
   const owner = await prisma.user.create({ data: { name: 'Oliver Brown', email: `oliver-${tag.slice(0,8)}@example.test` } }); users.push(owner.id);
   const admin = await prisma.user.create({ data: { name: 'Queue administrator', email: adminEmail } }); users.push(admin.id);
   const raw = randomBytes(32).toString('base64url'); const adminRaw = randomBytes(32).toString('base64url');

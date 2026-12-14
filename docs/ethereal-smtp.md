@@ -1,14 +1,16 @@
-# Phase 6C — live Ethereal SMTP integration and overdue delivery investigation
+# Live Ethereal SMTP verification and delivery recovery
+
+> This is a dated real-provider verification record, not a current process-health assertion. Artifact references use descriptive names after repository organization; raw evidence bytes and measured results were preserved.
 
 Updated 14 December 2026 (Asia/Calcutta).
 
 **Overdue-delivery incident: resolved and verified with real Ethereal delivery.** Both existing emails were processed automatically after starting the missing worker. No replacement emails were created.
 
-**Broader Phase 6C status: partially complete.** One independent account and two existing emails are verified. A second saved independent sender, the original two-sender/four-email matrix and graphical Bull Board inspection remain unverified.
+**Broader live Ethereal SMTP verification status: partially complete.** One independent account and two existing emails are verified. A second saved independent sender, the original two-sender/four-email matrix and graphical Bull Board inspection remain unverified.
 
 ## Actual root cause and resolution
 
-The API and frontend were running, but the BullMQ delivery worker was stopped. The original worker had intentionally remained stopped through earlier phases and the previous incomplete SMTP preflight. API queue reconciliation persisted and refreshed dispatch intent; it did not execute SMTP jobs. With no worker, overdue jobs remained delayed.
+The API and frontend were running, but the BullMQ delivery worker was stopped. The original worker had intentionally remained stopped through earlier implementation checkpoints and the previous incomplete SMTP preflight. API queue reconciliation persisted and refreshed dispatch intent; it did not execute SMTP jobs. With no worker, overdue jobs remained delayed.
 
 Before changing anything, the investigation found:
 
@@ -133,7 +135,7 @@ node --import tsx apps/backend/src/server.ts
 node --import tsx apps/backend/src/worker.ts
 ```
 
-Do not launch another copy unnecessarily while the current worker is running. Use Ctrl+C in the worker's terminal to drain and shut it down when operating interactively. No automatic combined startup or production service was added in this phase.
+Do not launch another copy unnecessarily while the current worker is running. Use Ctrl+C in the worker's terminal to drain and shut it down when operating interactively. No automatic combined startup or production service was added in this verification.
 
 ## J. Changes, evidence and limitations
 
@@ -141,12 +143,12 @@ Changes: started the already-implemented worker and updated this report. No appl
 
 Ignored evidence under `artifacts/local-deployment/`:
 
-- `phase6c-diagnosis-before.json`: pre-start database, UTC/IST, dispatch, job, lock, gate and quota state.
-- `phase6c-existing-preflight.json`: real authenticated SMTP verification and credential-safe projection checks.
-- `phase6c-transitions.jsonl`: observed real database/job transitions.
-- `phase6c-worker.log`: normal worker startup output (“Email worker started”); no runtime failure was observed.
-- `phase6c-delivery-evidence.json`: sent records, accepted attempts, previews, completed jobs, search and spacing.
-- `phase6c-final-safety.json`: released gates, settled quotas and unchanged configuration.
+- `smtp-delivery-diagnostics-before.json`: pre-start database, UTC/IST, dispatch, job, lock, gate and quota state.
+- `pending-smtp-account-verification.json`: real authenticated SMTP verification and credential-safe projection checks.
+- `email-delivery-transitions.jsonl`: observed real database/job transitions.
+- `email-delivery-worker.log`: normal worker startup output (“Email worker started”); no runtime failure was observed.
+- `smtp-delivery-verification.json`: sent records, accepted attempts, previews, completed jobs, search and spacing.
+- `smtp-configuration-preservation.json`: released gates, settled quotas and unchanged configuration.
 - Local read-only/preflight observers and verification scripts. These are not production authentication or delivery bypasses.
 
 The earlier blocked report was preserved as an ignored local copy before updating this document. Existing business records, schedules, jobs and indexes were preserved. No database reset, Redis flush, index/volume deletion, manual “sent” update, Slack change, notification, Git operation, commit or push occurred. Slack connection and notification counts remain zero.
@@ -157,4 +159,4 @@ Remaining limitations: only one independent sender is stored; two-account indepe
 
 **Requested overdue-email investigation and actual delivery recovery: complete.** Both existing overdue test emails were genuinely accepted by Ethereal and verified through previews, stored transitions, timing, search and queue completion, with no observed duplicates.
 
-**Full original Phase 6C two-account/four-email matrix: not complete.** A second independent sender must actually be saved and authenticated before claiming that broader coverage. No unnecessary new emails were created to diagnose this incident. Stop here before Slack configuration.
+**Full original two-account/four-email verification matrix: not complete.** A second independent sender must actually be saved and authenticated before claiming that broader coverage. No unnecessary new emails were created to diagnose this incident. Stop here before Slack configuration.

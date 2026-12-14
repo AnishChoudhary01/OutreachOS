@@ -1,4 +1,6 @@
-# Phase 3 rate and SMTP policy
+# Rate limiting, concurrency and SMTP policy
+
+> Policy and recorded test evidence from the rate-limiting implementation checkpoint. Later [Slack/search implementation](slack-and-elasticsearch.md) and [real SMTP verification](ethereal-smtp.md) are separate records.
 
 Production windows are rolling 3,600,000 ms using Redis TIME. One deployment namespace shares a global ceiling across workers/users. Each sender also has a shared ceiling and each campaign its compose limit. Effective sender capacity is min(saved sender limit, environment sender ceiling). Campaigns cannot bypass sender/global limits.
 
@@ -31,7 +33,7 @@ Authenticated endpoints: POST /api/senders creates an identity, PUT /api/senders
 
 ## Later work
 
-Phase 4 still owns continuous indexing, notification outboxes/retry/deduplication and Slack channel handling. Phase 3 emits structured hourly-limit events and never maps ordinary spacing denials to hourly notifications. Browser interaction, real Ethereal account validation, key rotation tooling, and operator resolution UI remain unverified/deferred. No exactly-once SMTP guarantee is claimed.
+At this checkpoint, continuous indexing, notification outboxes/retry/deduplication and Slack channel handling were deferred to the integration work. The rate limiter emits structured hourly-limit events and never maps ordinary spacing denials to hourly notifications. Browser interaction, real Ethereal account validation, key rotation tooling, and operator resolution UI remain unverified/deferred. No exactly-once SMTP guarantee is claimed.
 
 
 ## Conservative repair and operational boundaries
@@ -42,10 +44,10 @@ Limits are scoped to Sender records, with a shared global ceiling. Legacy enviro
 
 Reconciliation is cancellation-aware between records so shutdown does not scan an entire backlog before closing. SMTP acceptance and fenced DB commits still drain first. New deferrals make queue intent immediately eligible for repair; delayed jobs can have their delay repaired from persisted nextAttemptAt without incrementing SMTP attempts. Original scheduledTime is never replaced.
 
-The load test uses four processes with concurrency four, four sender records, an actual rolling one-hour window, global limit 20, sender/campaign limits 8, and minimum sender interval 30 ms. It deliberately validates initial admissions plus deferrals rather than sending all 1,000. Clock advancement is confined to separate long-window/long-spacing tests, never production configuration. Run `npm run test:integration` for all suites; optional `-- phase2` / `-- phase3` selects focused suites with the same isolation guards.
+The load test uses four processes with concurrency four, four sender records, an actual rolling one-hour window, global limit 20, sender/campaign limits 8, and minimum sender interval 30 ms. It deliberately validates initial admissions plus deferrals rather than sending all 1,000. Clock advancement is confined to separate long-window/long-spacing tests, never production configuration. Run `npm run test:integration` for all suites; optional `-- delivery` / `-- rate-limiting` selects focused suites with the same isolation guards.
 
 
-For a deployment upgrading from Phase 2, do not treat an empty v3 namespace as inherited quota history. Quiesce all old workers and either wait a full quota window and the maximum relevant spacing interval from the last possible SMTP completion, or perform a reviewed conservative seeding from durable delivery history. Resolve/contain old in-flight processes before enabling gates. Preserve historical Redis keys and delivery records. This repository's original database has no deliveries, but this upgrade rule matters for populated deployments.
+For a deployment upgrading from delivery reliability, do not treat an empty v3 namespace as inherited quota history. Quiesce all old workers and either wait a full quota window and the maximum relevant spacing interval from the last possible SMTP completion, or perform a reviewed conservative seeding from durable delivery history. Resolve/contain old in-flight processes before enabling gates. Preserve historical Redis keys and delivery records. This repository's original database has no deliveries, but this upgrade rule matters for populated deployments.
 
 
 The shared producer Redis connection has a 5-second command timeout; blocking BullMQ worker connections retain their separate blocking semantics. An unknown/timed-out quota response never authorizes SMTP. Automated test mode additionally blocks the external sendEmail entry point itself; controlled delivery functions must be injected.

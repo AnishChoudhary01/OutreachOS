@@ -1,4 +1,6 @@
-# Phase 5: frontend, authentication and visual verification
+# Frontend implementation and authentication
+
+> Historical frontend verification record. Original counts, measurements and limitations are retained. Later security remediation, real Google login and SMTP verification are documented in [the audit](dependency-security-audit.md), [Google OAuth](google-oauth.md) and [Ethereal SMTP](ethereal-smtp.md). The current login also includes disabled visual-only email/password fields; Google remains the only functioning sign-in method.
 
 ## Reference and scope
 
@@ -44,7 +46,7 @@ Sender creation, selection, independent Ethereal credentials and per-sender limi
 
 Native modal dialogs provide focus containment, restore focus on close and support Escape; scheduling cannot be dismissed during an in-flight submission. Inputs have associated labels and icon-only actions have accessible names. Status meaning is textual as well as colored. Visible focus indicators, darker readable text/control colors, reduced-motion support and responsive layouts are included. Desktop/laptop use is prioritized; narrow viewports retain horizontal table scrolling within the list, without page overflow. This is not a claim of a full independent WCAG audit.
 
-Screenshots are generated in ignored `artifacts/phase5/` by the browser suite. Coverage includes login/errors, Scheduled, Sent, compose, sender configuration, Slack settings, search/loading/empty/error states, details, empty folders, queue monitoring and a narrow viewport. Representative viewports are 1440×900, 1280×800 and 390×844. Screenshots are inspected as rendered artifacts, not inferred from a successful build.
+Screenshots are generated in ignored `artifacts/browser-verification/` by the browser suite. Coverage includes login/errors, Scheduled, Sent, compose, sender configuration, Slack settings, search/loading/empty/error states, details, empty folders, queue monitoring and a narrow viewport. Representative viewports are 1440×900, 1280×800 and 390×844. Screenshots are inspected as rendered artifacts, not inferred from a successful build.
 
 ## Production bundle
 
@@ -68,7 +70,7 @@ npm run check:infra
 git diff --check
 ```
 
-Use the established Docker integration services and `.env.integration`. Do not run the two mutating suites concurrently: regression tests intentionally restart isolated PostgreSQL/Redis. The full guarded integration launcher now includes the Phase 5 authentication suite; `-- phase5` selects it alone.
+Use the established Docker integration services and `.env.integration`. Do not run the two mutating suites concurrently: regression tests intentionally restart isolated PostgreSQL/Redis. The full guarded integration launcher now includes the authentication suite; `-- authentication` selects it alone.
 
 The browser launcher refuses application database/Redis targets, generates a random test queue/search index, creates disposable owners and hashed sessions, and builds/serves the actual production frontend on 5174 with the real test API on 4100. Tests use real API routing, sessions, PostgreSQL 5433, Redis 6380 and guarded Elasticsearch indexes on 9200. OAuth provider replies are controlled functions; SMTP account values are fake fixtures. Browser fault cases deliberately inject selected transport/status failures. The actual email worker and Slack delivery consumer are not started. Queue-state verification uses a controlled non-SMTP processor on the owned test queue to exhibit waiting, active, delayed, completed and failed states.
 
@@ -76,9 +78,9 @@ The launcher shuts down owned processes and cleans up its own rows, queue and ex
 
 ## Remaining verification
 
-Live Google/Slack OAuth, actual SMTP authentication/delivery and Slack acceptance remain Phase 6 work. Direct Figma canvas verification remains blocked; screenshot-based comparison is available. Existing deployment prerequisites from Phases 3/4 still apply before starting against original data. Phase 5 adds no migration, configures no external credentials and does not apply any pending migration to the original database. Key rotation, provider delivery ambiguity and search retention limitations documented in earlier phases remain applicable.
+Live Google/Slack OAuth, actual SMTP authentication/delivery and Slack acceptance remain live provider verification work. Direct Figma canvas verification remains blocked; screenshot-based comparison is available. Existing deployment prerequisites from rate-limiting and integration work still apply before starting against original data. The frontend/authentication implementation added no migration, configures no external credentials and does not apply any pending migration to the original database. Key rotation, provider delivery ambiguity and search retention limitations documented in earlier implementation checkpoints remain applicable.
 
-The read-only npm audit reports 16 advisories (4 moderate, 10 high, 2 critical) in preexisting packages, including development tooling. None names the three added Playwright packages. The lockfile preserves previous dependency versions; broad upgrades/security remediation were not performed during this frontend phase. Review those advisories before live-provider/production use.
+The read-only npm audit reports 16 advisories (4 moderate, 10 high, 2 critical) in preexisting packages, including development tooling. None names the three added Playwright packages. The lockfile preserves previous dependency versions; broad upgrades/security remediation were not performed during this frontend verification. Review those advisories before live-provider/production use.
 
 ## Recorded validation — 2026-12-13
 
@@ -87,7 +89,7 @@ Status: **COMPLETE WITH DOCUMENTED LIMITATIONS**. Direct Figma-canvas and live-p
 | Check | Result |
 |---|---|
 | Full unit suite | 132 passed: 121 backend and 11 frontend |
-| Guarded integration suite | 74 passed: Phase 2 24, Phase 3 18, Phase 4 26, Phase 5 authentication 6 |
+| Guarded integration suite | 74 passed: delivery reliability 24, distributed rate limiting 18, Slack and search integration 26, authentication 6 |
 | Production Chromium browser suite | 14 passed, zero skipped; final run 43.8 seconds |
 | Backend and frontend TypeScript | Passed |
 | Prisma schema validation | Passed |
@@ -107,22 +109,22 @@ The ordinary unit command deliberately skips 74 service-backed cases because it 
 
 Lazy chunks are Dashboard 12.33 kB, Compose 9.35 kB, SenderPicker 5.35 kB and SlackSettings 2.77 kB. Module analysis confirms the production React runtime in the final output. The normal application build was restored after the browser fixture build.
 
-Screenshots were inspected for alignment, clipping, overflow, readable text, focus indicators and modal controls. Entry points:
+Screenshots were inspected for alignment, clipping, overflow, readable text, focus indicators and modal controls. The links below are ignored historical local evidence, not assets distributed in a clean checkout. Regenerate current screenshots with the browser suite under artifacts/browser-verification/current/. Historical entry points:
 
-- [Login](../artifacts/phase5/login-desktop.png)
-- [Scheduled desktop](../artifacts/phase5/scheduled-desktop.png) and [laptop](../artifacts/phase5/scheduled-laptop.png)
-- [Sent](../artifacts/phase5/sent-desktop.png) and [email details](../artifacts/phase5/email-detail.png)
-- [Compose desktop](../artifacts/phase5/compose-desktop.png) and [laptop](../artifacts/phase5/compose-laptop.png)
-- [Sender configuration](../artifacts/phase5/sender-settings.png) and [Slack settings](../artifacts/phase5/slack-settings.png)
-- [Search](../artifacts/phase5/search-results.png), [loading](../artifacts/phase5/search-loading.png), [empty](../artifacts/phase5/search-empty.png) and [error](../artifacts/phase5/search-error.png)
-- [Empty folder](../artifacts/phase5/empty-folder.png), [backend error](../artifacts/phase5/backend-error.png), [queue monitoring](../artifacts/phase5/queue-monitor.png) and [narrow viewport](../artifacts/phase5/scheduled-mobile.png)
+- [Login](../artifacts/browser-verification/login-desktop.png)
+- [Scheduled desktop](../artifacts/browser-verification/scheduled-desktop.png) and [laptop](../artifacts/browser-verification/scheduled-laptop.png)
+- [Sent](../artifacts/browser-verification/sent-desktop.png) and [email details](../artifacts/browser-verification/email-detail.png)
+- [Compose desktop](../artifacts/browser-verification/compose-desktop.png) and [laptop](../artifacts/browser-verification/compose-laptop.png)
+- [Sender configuration](../artifacts/browser-verification/sender-settings.png) and [Slack settings](../artifacts/browser-verification/slack-settings.png)
+- [Search](../artifacts/browser-verification/search-results.png), [loading](../artifacts/browser-verification/search-loading.png), [empty](../artifacts/browser-verification/search-empty.png) and [error](../artifacts/browser-verification/search-error.png)
+- [Empty folder](../artifacts/browser-verification/empty-folder.png), [backend error](../artifacts/browser-verification/backend-error.png), [queue monitoring](../artifacts/browser-verification/queue-monitor.png) and [narrow viewport](../artifacts/browser-verification/scheduled-mobile.png)
 
 The repeated backend load regressions account for 1,000 scheduled emails (20 controlled acceptances, 980 durable deferrals, zero duplicates/quota violations) and 1,000 searchable documents (zero missing/duplicate identities/status mismatches). No all-1,000-delivered claim is made.
 
-Original infrastructure was checked read-only after cleanup: PostgreSQL still has only 0001/0002 and zero emails/senders, Redis has zero keys, and the shared search index inventory is empty. All five containers are healthy. No original migrations or workers, original-data/index deletion, volume removal, external email/Slack notification, commit, push or history change occurred. No Phase 6 implementation was started.
+Original infrastructure was checked read-only after cleanup: PostgreSQL still has only 0001/0002 and zero emails/senders, Redis has zero keys, and the shared search index inventory is empty. All five containers are healthy. No original migrations or workers, original-data/index deletion, volume removal, external email/Slack notification, commit, push or history change occurred. No live provider verification implementation was started.
 
 ## Changed files
 
-- Backend: `src/middleware/auth.ts`, `src/routes/auth.ts`, new `src/services/googleAuth.ts`; new `tests/googleAuth.test.ts`, `tests/auth.integration.test.ts` and `tests/fixtures/browserServer.ts` (paths relative to `apps/backend`).
-- Frontend: `src/App.tsx`, `src/context/AuthContext.tsx`, `src/pages/Login.tsx`, `src/pages/Dashboard.tsx`, `src/components/{ComposeModal,EmailTable,Layout,SenderPicker,SlackSettings,ui}.tsx`, new `src/components/{Dialog,Icon}.tsx`, `src/services/api.ts`, `src/types.ts`, `src/utils/recipients.ts`, `src/index.css`, `tailwind.config.js`, updated `tests/recipients.test.ts`, new `tests/phase5.test.tsx` and `browser/workspace.spec.ts` (paths relative to `apps/frontend`).
+- Backend: `src/middleware/auth.ts`, `src/routes/auth.ts`, new `src/services/googleAuth.ts`; new `tests/googleAuth.test.ts`, `tests/authentication.integration.test.ts` and `tests/fixtures/browserServer.ts` (paths relative to `apps/backend`).
+- Frontend: `src/App.tsx`, `src/context/AuthContext.tsx`, `src/pages/Login.tsx`, `src/pages/Dashboard.tsx`, `src/components/{ComposeModal,EmailTable,Layout,SenderPicker,SlackSettings,ui}.tsx`, new `src/components/{Dialog,Icon}.tsx`, `src/services/api.ts`, `src/types.ts`, `src/utils/recipients.ts`, `src/index.css`, `tailwind.config.js`, updated `tests/recipients.test.ts`, new `tests/mailbox-behavior.test.tsx` and `browser/workspace.spec.ts` (paths relative to `apps/frontend`).
 - Root/support: `.gitignore`, `README.md`, `package.json`, `package-lock.json`, `tailwind.config.js`, `vitest.config.ts`, new `playwright.config.ts`, updated `scripts/run-integration.mjs`, new `scripts/{run-browser,build-frontend,analyze-frontend}.mjs`, and this document.

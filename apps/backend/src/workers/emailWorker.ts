@@ -55,7 +55,7 @@ export function createEmailProcessor({ db = prisma, deliver = sendEmail, reserve
     const policy = effectiveLimits(email.sender, email.schedule);
     const request = { senderId: email.senderId, campaignId: email.scheduleId, token: `check-${email.id}`, ...policy };
     const controller: RateController = reserve ? {
-      namespace: 'controlled-phase2-test',
+      namespace: 'controlled-phase2-test', // Preserve the existing controlled-transport namespace.
       check: async () => ({ allowed: true, reason: 'allowed', retryAt: Date.now(), now: Date.now(), quota: { global: 0, sender: 0, campaign: 0 }, limits: { global: policy.globalLimit, sender: policy.senderLimit, campaign: policy.campaignLimit } }),
       reserve: async () => { const decision = await reserve(email!.senderId, policy.minDelayMs, policy.senderLimit); return { ...decision, reason: decision.reason || (decision.allowed ? 'allowed' : 'sender_busy'), now: Date.now(), quota: { global: 0, sender: 0, campaign: 0 }, limits: { global: policy.globalLimit, sender: policy.senderLimit, campaign: policy.campaignLimit } }; },
       finish: async () => undefined,

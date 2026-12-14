@@ -1,8 +1,8 @@
-# Phase 6A dependency audit
+# Dependency security audit
 
 Audit performed 2026-12-13 after npm registry verification. Initial: **16 affected package entries (4 moderate, 10 high, 2 critical)**. Final: **4 high entries, 0 moderate, 0 critical**, representing two underlying advisories propagated through Prisma/config. `npm audit` and `npm audit --omit=dev` both exit 1 with these same four findings. They are not four independent vulnerabilities and are not absent from a production dependency installation: `@prisma/client` has an optional Prisma peer that npm includes. No claim of a clean production audit is made.
 
-Compatible updates were applied first (16 → 8), then the user explicitly approved Nodemailer 7.0.13 → 10.6.7 and Vitest 3.2.7 → 4.1.12 (8 → 4). No force fixes, Prisma upgrades or transitive overrides were applied. The tracked lockfile is updated for reproducible installation with `npm ci`; no Git commit was created during this phase.
+Compatible updates were applied first (16 → 8), then the user explicitly approved Nodemailer 7.0.13 → 10.6.7 and Vitest 3.2.7 → 4.1.12 (8 → 4). No force fixes, Prisma upgrades or transitive overrides were applied. The tracked lockfile is updated for reproducible installation with `npm ci`; no Git commit was created during this verification.
 
 | Package | Severity before | Relationship | Use, remediation and compatibility |
 |---|---|---|---|

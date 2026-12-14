@@ -9,5 +9,5 @@ prisma/*.db
 
 playwright-report/
 test-results/
-artifacts/phase5/
-artifacts/local-deployment/
+# Generated screenshots, private diagnostics, environment snapshots and backups.
+artifacts/

@@ -69,7 +69,7 @@ npm run prisma:migrate
 node node_modules/prisma/build/index.js migrate diff --from-schema-datasource prisma/schema.prisma --to-schema-datamodel prisma/schema.prisma --exit-code
 ```
 
-The two existing migrations are `0001_init` and `0002_phase2`. The second migration maps preexisting sender records to a legacy owner; inspect/back up nonempty deployments before deployment. A diff exit code of 0 indicates no schema difference; 2 indicates differences requiring review. Never substitute `migrate reset` or a force-reset command.
+The migration history contains `0001_init`, `0002_phase2` and migrations 0003–0006. Applied migration names are immutable; use migrate status for the actual target. The second migration maps preexisting sender records to a legacy owner; inspect/back up nonempty deployments before deployment. A diff exit code of 0 indicates no schema difference; 2 indicates differences requiring review. Never substitute `migrate reset` or a force-reset command.
 
 ## Isolated integration resources
 
@@ -100,7 +100,7 @@ Stop test services without deleting their data:
 docker compose --env-file .env.integration -f docker-compose.integration.yml stop
 ```
 
-Phase 2 replaces the old unsafe integration invocation with a guarded launcher. `npm run test:integration` explicitly loads `.env.integration`, rejects application ports/database/queue names and external credentials, creates a random test-only queue name, and runs only the service-backed suite. This includes controlled restarts of only the integration Compose services and the Phase 3 SMTP/quota tests. Integration Redis uses appendfsync=always. Do not enable `RUN_INTEGRATION_TESTS=true` manually or run parallel integration suites against these shared test services. Queue names and Elasticsearch test indexes have an integration-specific prefix. Phase 4 uses guarded `outreachos-integration-*` indexes on the existing engine; tests create/delete only their own exact index names. The full launcher runs Phase 2, 3 and 4 suites.
+Delivery reliability replaces the old unsafe integration invocation with a guarded launcher. `npm run test:integration` explicitly loads `.env.integration`, rejects application ports/database/queue names and external credentials, creates a random test-only queue name, and runs only the service-backed suite. This includes controlled restarts of only the integration Compose services and the distributed rate limiting SMTP/quota tests. Integration Redis uses appendfsync=always. Do not enable `RUN_INTEGRATION_TESTS=true` manually or run parallel integration suites against these shared test services. Queue names and Elasticsearch test indexes have an integration-specific prefix. Slack and search integration uses guarded `outreachos-integration-*` indexes on the existing engine; tests create/delete only their own exact index names. The full launcher runs delivery, rate-limiting, Slack/search and authentication suites.
 
 Safe unit checks remain:
 
@@ -113,4 +113,4 @@ npm test
 
 Infrastructure readiness does not resolve SMTP ambiguity, unsafe worker recovery, queue reconciliation, rate limiting, Slack notification behavior, or Elasticsearch indexing consistency. Keep the email worker stopped; do not configure provider credentials or send notifications as part of this setup.
 
-Phase 4 adds continuous indexing and Slack outbox consumers to API/worker lifecycles. See [Phase 4 operations](phase4-integrations.md) before deployment. New migrations remain isolated-only during this assignment.
+Slack and search integration adds continuous indexing and Slack outbox consumers to API/worker lifecycles. See [Slack and search integration operations](slack-and-elasticsearch.md) before deployment. The original application migration deployment is recorded in [the deployment guide](deployment-guide.md); inspect status before any future deployment.

@@ -6,7 +6,7 @@ assertIntegrationEnvironment(process.env);
 if (process.env.BROWSER_TEST_AUTHORIZED !== 'true') throw new Error('Use the guarded browser launcher');
 let db: typeof import('../../backend/src/db.js').prisma;
 const owner = process.env.BROWSER_OWNER_ID!;
-async function shot(page: Page, name: string) { await page.screenshot({ path: resolve(`artifacts/phase5/${name}.png`), fullPage: false }); }
+async function shot(page: Page, name: string) { await page.screenshot({ path: resolve(`artifacts/browser-verification/current/${name}.png`), fullPage: false }); }
 async function openCompose(page: Page) { await page.getByRole('button', { name: 'Compose', exact: true }).click(); await expect(page.getByRole('dialog', { name: 'Compose New Email' })).toBeVisible(); }
 async function fields(page: Page, subject = `Browser campaign ${randomUUID()}`) { await page.getByLabel('To', { exact: true }).fill('recipient@example.test'); await page.getByLabel('Subject', { exact: true }).fill(subject); await page.getByLabel('Email body', { exact: true }).fill('A controlled browser-test message. No SMTP worker is running.'); return subject; }
 test.beforeAll(async () => { ({ prisma: db } = await import('../../backend/src/db.js')); });

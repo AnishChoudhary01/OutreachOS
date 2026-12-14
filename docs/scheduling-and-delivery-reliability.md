@@ -1,6 +1,8 @@
-# Phase 2: scheduling and delivery reliability
+# Scheduling and delivery reliability
 
-Phase 3 builds on these guarantees; see [the current rate/account policy](phase3-policy.md) for distributed quotas, SMTP gates and encrypted independent accounts.
+> This document preserves the delivery-reliability implementation checkpoint. Later rate, integration and live-provider verification is documented separately; historical deferred-work statements below are not current implementation claims.
+
+Distributed rate limiting builds on these guarantees; see [the current rate/account policy](rate-limiting-and-concurrency.md) for distributed quotas, SMTP gates and encrypted independent accounts.
 
 ## Authority and lifecycle
 
@@ -20,7 +22,7 @@ Both the API and worker entry points run a continuous repair loop. It handles bo
 | expired processing, SMTP not started | retry_wait | Token-owned abandoned claim can safely recover |
 | expired processing, SMTP started or ownership history missing | uncertain | Manual review required; no automatic resend |
 
-`sent`, `failed`, and `uncertain` are terminal for automatic scheduling. There is deliberately no automatic transition from uncertain back to scheduled. Manual review/retry workflows are outside Phase 2. API email lists minimally include retrying/processing records in scheduled and failed/uncertain records in the delivery-results list. The existing Sent label is retained; badges distinguish outcomes.
+`sent`, `failed`, and `uncertain` are terminal for automatic scheduling. There is deliberately no automatic transition from uncertain back to scheduled. Manual review/retry workflows are outside delivery reliability. API email lists minimally include retrying/processing records in scheduled and failed/uncertain records in the delivery-results list. The existing Sent label is retained; badges distinguish outcomes.
 
 All worker outcome updates compare email ID, processing state, claim token, and unexpired lease. Outcome, attempt metadata, terminal queue-intent bookkeeping, and indexing intent commit together. Delivery metadata includes attempt owner, claim/start/finish timestamps, sanitized error codes, and accepted message IDs. Recipients, message bodies, credentials, and raw SMTP errors are not logged by the reliability pipeline.
 
@@ -80,8 +82,8 @@ node scripts/integration-prisma.mjs diff
 
 The original database intentionally remains at the preceding migration until approved; running new API/worker code against it before deployment is unsupported.
 
-## Verification and remaining phases
+## Verification and historical limitations
 
 The guarded launcher validates test database host/port/name/user, Redis host/port, test queue prefix, explicit authorization flag and absence of external delivery credentials before imports/connections. Tests use only PostgreSQL 5433 and Redis 6380, random test queue identities, scoped record cleanup, and an in-memory SMTP transport. They never flush application Redis, start application workers, or send external messages. Controlled child API/worker processes and isolated Compose service restarts verify actual persistence/recovery; specific database/indexing failures are injected at defined boundaries.
 
-Phase 3 still owns distributed quota accounting, actual SMTP spacing, campaign fairness, and independent SMTP accounts. Existing rate reservations can consume quota before a successful claim and do not guarantee transport intervals. Phase 4 still owns continuous index-outbox consumption, versioned indexing consistency, Slack trigger reasons/deduplication, channel selection, and notification retries. Indexing is decoupled and durable here, not completely redesigned; existing startup index recovery remains bounded. Browser interaction and real Ethereal/OAuth/Slack remain unverified.
+At this checkpoint, distributed quota accounting, SMTP spacing, campaign fairness and independent SMTP accounts were deferred. The initial reservations did not guarantee transport intervals. Continuous indexing, version consistency, Slack deduplication/channel selection and retries were also deferred. These historical boundaries explain the scope of the recorded tests; see [rate limiting](rate-limiting-and-concurrency.md), [Slack/search](slack-and-elasticsearch.md), [Google OAuth](google-oauth.md) and [Ethereal SMTP](ethereal-smtp.md) for later implementation and verification.

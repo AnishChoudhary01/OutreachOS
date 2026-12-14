@@ -1,4 +1,6 @@
-# Phase 6A application deployment preparation
+# Local deployment guide and preparation record
+
+> Preparation record dated 13–14 December 2026: provider credentials were unconfigured and workers stopped at that checkpoint. Subsequent [Google OAuth](google-oauth.md) and [Ethereal SMTP](ethereal-smtp.md) reports supersede those specific historical limitations. Commands use current descriptive file names/selectors; original legacy selector aliases still work.
 
 Validation dates: 13–14 December 2026 (Asia/Calcutta). Provider configuration and real delivery remain deferred. This report describes the original application environment, separate from test infrastructure.
 
@@ -30,7 +32,7 @@ SHA256: `bc18f04d848ce8c2ad2465281292f97a030a9e5838b6094e1e25687e47a39c09`.
 
 `pg_restore --list` and full archive decoding to `/dev/null` succeeded. An actual database restore was not performed. The ignored manifest records target, counts, migration SQL hashes and checksum. Preserve this archive securely; do not restore over the application database without a separately reviewed recovery plan.
 
-Reviewed SQL: 0003 adds durable delivery/outbox state and replaces the global idempotency index with an owner-scoped index; 0004 adds encrypted SMTP accounts/limits; 0005 adds Slack/search outboxes, leases and search-version trigger; 0006 adds notification observation. No row/table deletion was found. The index replacement is the only reviewed DROP. No additional Phase 5 migration exists.
+Reviewed SQL: 0003 adds durable delivery/outbox state and replaces the global idempotency index with an owner-scoped index; 0004 adds encrypted SMTP accounts/limits; 0005 adds Slack/search outboxes, leases and search-version trigger; 0006 adds notification observation. No row/table deletion was found. The index replacement is the only reviewed DROP. No additional frontend and authentication migration exists.
 
 After user approval, `node scripts/application-prisma.mjs deploy --approved` ran Prisma migrate deploy against **localhost:5432/outreachos**, not test port 5433. All six migrations are applied; Prisma status is current and database-to-datamodel diff is empty. Prisma client 6.19.3 was generated. The script's deployment path intentionally requires an empty original application, matching this initial preparation; it is not a general future migration tool for populated databases.
 
@@ -52,7 +54,7 @@ Google, Slack and Ethereal credentials are empty. Config validation reports them
 
 ## G. Dependency audit
 
-See [complete per-package and per-advisory assessment](phase6a-security-audit.md). Audit reduced from 16 affected package entries (4 moderate/10 high/2 critical) to 4 high entries, representing two underlying Prisma configuration advisories. Both full and omit-dev audits report these four; Prisma is included via the runtime client's optional peer. No clean-audit claim is made. Safe compatible updates plus explicitly approved Nodemailer 10.6.7 and Vitest 4.1.12 were applied. No forced fixes or Prisma overrides were made.
+See [complete per-package and per-advisory assessment](dependency-security-audit.md). Audit reduced from 16 affected package entries (4 moderate/10 high/2 critical) to 4 high entries, representing two underlying Prisma configuration advisories. Both full and omit-dev audits report these four; Prisma is included via the runtime client's optional peer. No clean-audit claim is made. Safe compatible updates plus explicitly approved Nodemailer 10.6.7 and Vitest 4.1.12 were applied. No forced fixes or Prisma overrides were made.
 
 ## H. Startup and future commands
 
@@ -88,12 +90,12 @@ Google permits localhost HTTP redirect URIs for development; exact callback matc
 
 ## J. Ethereal SMTP (instructions only)
 
-1. Later create **at least two separate accounts** using [Ethereal account creation](https://ethereal.email/create), retaining each account's independent username/password privately. No account has been created in Phase 6A.
+1. Later create **at least two separate accounts** using [Ethereal account creation](https://ethereal.email/create), retaining each account's independent username/password privately. No account has been created in local deployment preparation.
 2. Supported host `smtp.ethereal.email`, port **587**, secure **false**, mandatory STARTTLS (`requireTLS=true` in mailer). No implicit TLS/465 account configuration is supported by the application sender schema. [Ethereal help](https://ethereal.email/help) documents the transport.
 3. After Google login, open Workspace settings → Add sender, choose **Use an independent Ethereal SMTP account**, and enter the first account's username/password. Repeat for a second sender/account. Saved credentials are encrypted with SMTP_ENCRYPTION_KEY and never displayed again. Sender SMTP host/port/TLS are fixed by server validation.
 4. Optional legacy single-account fallback environment names are ETHEREAL_HOST, ETHEREAL_PORT, ETHEREAL_SECURE, ETHEREAL_USER, ETHEREAL_PASSWORD. Keep these blank for credentials until authorized; two independent account-mode senders use the application form rather than sharing one environment password. Preserve SMTP_ENCRYPTION_KEY.
 
-Do not start the original worker or test delivery until the external integration phase explicitly authorizes it. Simulated test transport success is not proof of real delivery.
+Do not start the original worker or test delivery until the external integration task explicitly authorizes it. Simulated test transport success is not proof of real delivery.
 
 ## K. Slack OAuth (instructions only)
 
@@ -112,7 +114,7 @@ Validation results:
 |---|---|
 | Backend/frontend TypeScript | passed, including updated test fixture |
 | Unit tests | 132 passed; 74 integration tests intentionally skipped in unit mode |
-| Guarded integration | All 74 cases passed across runs: initial full run 72 passed/2 failed; separate Phase 2 rerun 24/24 passed; strengthened affected recovery tests 2/2 passed. The unchanged other 50 cases passed in the full run. No claim that the first full run was green. |
+| Guarded integration | All 74 cases passed across runs: initial full run 72 passed/2 failed; separate delivery reliability rerun 24/24 passed; strengthened affected recovery tests 2/2 passed. The unchanged other 50 cases passed in the full run. No claim that the first full run was green. |
 | Production browser | 14/14 passed against isolated production assets and real test APIs; 220 baseline cases verified across suites/reruns |
 | Prisma | valid schema, both databases current at six migrations, both schema diffs empty; client generated |
 | Backend/frontend builds | passed; frontend entry 324.79 kB / 106.44 kB gzip after router update; CSS 21.68 kB |
@@ -148,20 +150,20 @@ Integration/browser runs are sequential and use the guarded test database/Redis 
 
 Deployment commands also executed: Docker inventory/health/mount/stats queries; read-only SQL counts; `node scripts/backup-application.mjs`; `node scripts/application-prisma.mjs deploy --approved`; Prisma client generation; `docker compose up -d --no-deps --wait redis`; `node scripts/prepare-local-env.mjs`; `node --import tsx scripts/initialize-local-search.mjs`; compatible npm updates; approved npm install nodemailer@10.6.7, removal of @types/nodemailer, and npm install --save-dev vitest@4.1.12. No provider credentials were supplied to commands or printed.
 
-Exact dependency and recovery commands:
+Dependency commands and equivalent descriptive recovery commands (the original recovery invocations used the retained legacy selectors):
 
 ```powershell
 npm update react-router-dom vite body-parser qs follow-redirects undici postcss-selector-parser
 npm install nodemailer@10.6.7
 npm uninstall --save-dev @types/nodemailer
 npm install --save-dev vitest@4.1.12
-node --import tsx scripts/run-integration.mjs phase2
-node --import tsx scripts/run-integration.mjs phase2 -t 'recovers a real Redis outage|keeps future jobs'
+node --import tsx scripts/run-integration.mjs delivery
+node --import tsx scripts/run-integration.mjs delivery -t 'recovers a real Redis outage|keeps future jobs'
 ```
 
 ## M. Modified files
 
-Tracked: `.gitignore`, `.env.example`, `README.md`, `package.json`, `package-lock.json`; new `scripts/application-target.mjs`, `application-prisma.mjs`, `backup-application.mjs`, `prepare-local-env.mjs`, `initialize-local-search.mjs`, `check-local-login.mjs`; this report and `docs/phase6a-security-audit.md`. Validation-only changes: `scripts/run-integration.mjs` forwards focused test filters, `apps/backend/tests/fixtures/process.ts` supports an explicitly paused worker, and `apps/backend/tests/integration.test.ts` uses that fixture, waits for IPC evidence, and allows recovery beyond the existing 30-second retry backoff cap. Ignored: `.env` and `artifacts/local-deployment/` evidence. Compose already contained the intended always-fsync command; no Compose file edit was needed in this phase. No application UI redesign or delivery implementation change occurred.
+Tracked: `.gitignore`, `.env.example`, `README.md`, `package.json`, `package-lock.json`; new `scripts/application-target.mjs`, `application-prisma.mjs`, `backup-application.mjs`, `prepare-local-env.mjs`, `initialize-local-search.mjs`, `check-local-login.mjs`; this report and `docs/dependency-security-audit.md`. Validation-only changes: `scripts/run-integration.mjs` forwards focused test filters, `apps/backend/tests/fixtures/process.ts` supports an explicitly paused worker, and `apps/backend/tests/delivery.integration.test.ts` uses that fixture, waits for IPC evidence, and allows recovery beyond the existing 30-second retry backoff cap. Ignored: `.env` and `artifacts/local-deployment/` evidence. Compose already contained the intended always-fsync command; no Compose file edit was needed in this verification. No application UI redesign or delivery implementation change occurred.
 
 ## N. Remaining blockers
 
@@ -169,4 +171,4 @@ Actual Google login, two independent Ethereal accounts and Slack workspace/chann
 
 ## O. Completion boundaries
 
-Phase 6A prepares local operation with the documented limitations. Existing application records, volumes and indexes were preserved. No original delivery worker, external email or Slack notification was run; no external account was configured; no commits, pushes or Git history changes occurred. Stop here before external integration configuration.
+The deployment preparation established local operation with the documented limitations. Existing application records, volumes and indexes were preserved. No original delivery worker, external email or Slack notification was run; no external account was configured; no commits, pushes or Git history changes occurred. Stop here before external integration configuration.

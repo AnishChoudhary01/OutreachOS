@@ -25,7 +25,7 @@ export async function persistHourlyNotification(event: HourlyEvent, db: PrismaCl
     payload: { senderName: sender.name, senderEmail: sender.email, limit: d.limits.sender, used: d.quota.sender, at: new Date(d.now).toISOString(), retryAt: new Date((d.retryAt > d.now ? d.retryAt : d.now + 3600000)).toISOString() },
   }] });
 }
-/** Legacy callback remains injectable for Phase 2 tests; production uses durable events. */
+/** Legacy callback remains injectable for delivery-reliability tests; production uses durable events. */
 export async function notifyRateLimit(_userId: string, _senderEmail: string, _retryAt: number) { /* No direct provider calls. */ }
 export async function captureReservationAlert(db: PrismaClient, controller: RateController, request: { senderId: string; campaignId: string; token: string }, ownerId: string) {
   const decision = await controller.inspectAlert?.(request);

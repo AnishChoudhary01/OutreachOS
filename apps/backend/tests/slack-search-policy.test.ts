@@ -4,7 +4,7 @@ import { assertTestIndex, emailDocument } from '../src/services/search.js';
 import { encryptSlackToken, decryptSlackToken, channelSchema, consumeSlackState, exchangeSlackCode } from '../src/services/slackConnections.js';
 import { limitMessage, persistHourlyNotification } from '../src/services/slack.js';
 import { startBackgroundLoop } from '../src/services/backgroundLoop.js';
-describe('Phase 4 isolated policy and security', () => {
+describe('Slack/search integration isolated policy and security', () => {
   it.each(['outreachos-emails', 'outreachos-emails-v2', '*', 'outreachos-integration-*'])('rejects unsafe index %s', (index) => expect(() => assertTestIndex(index)).toThrow());
   it('allows an exact guarded namespace', () => expect(() => assertTestIndex('outreachos-integration-unit-123')).not.toThrow());
   it('uses randomized authenticated ciphertext bound to Slack owner and workspace', () => {

@@ -14,7 +14,7 @@ async function until(check: () => Promise<unknown>, timeout = 15000) {
   throw new Error('Timed out waiting for isolated test condition');
 }
 
-describe.skipIf(!enabled)('Phase 2 isolated PostgreSQL/Redis reliability', () => {
+describe.skipIf(!enabled)('Delivery reliability isolated PostgreSQL/Redis reliability', () => {
   let db: typeof import('../src/db.js').prisma;
   let queue: typeof import('../src/queues/emailQueue.js').emailQueue;
   let redis: typeof import('../src/queues/redis.js').redisConnection;
@@ -38,12 +38,12 @@ describe.skipIf(!enabled)('Phase 2 isolated PostgreSQL/Redis reliability', () =>
     workers.push(instance); return instance;
   }
   function input(overrides: Partial<import('../src/services/scheduling.js').ScheduleInput> = {}) {
-    return { ownerId: owner, senderId: sender, recipients: ['one@example.com'], subject: 'Phase 2 controlled test', body: 'In-memory test transport only', startTime: new Date(Date.now() + 500), delayBetweenEmailsMs: 0, maxEmailsPerHour: 100, idempotencyKey: randomUUID(), ...overrides };
+    return { ownerId: owner, senderId: sender, recipients: ['one@example.com'], subject: 'Delivery reliability controlled test', body: 'In-memory test transport only', startTime: new Date(Date.now() + 500), delayBetweenEmailsMs: 0, maxEmailsPerHour: 100, idempotencyKey: randomUUID(), ...overrides };
   }
   async function seedOwner() {
-    const user = await db.user.create({ data: { email: `${randomUUID()}@phase2.test`, name: 'Phase 2 isolated test' } });
+    const user = await db.user.create({ data: { email: `${randomUUID()}@delivery.test`, name: 'Delivery reliability isolated test' } });
     owners.push(user.id);
-    const from = await db.sender.create({ data: { ownerId: user.id, email: `${randomUUID()}@phase2.test`, name: 'Test identity' } });
+    const from = await db.sender.create({ data: { ownerId: user.id, email: `${randomUUID()}@delivery.test`, name: 'Test identity' } });
     return { owner: user.id, sender: from.id };
   }
   async function status(id: string, expected: string) { return (await db.email.findUniqueOrThrow({ where: { id } })).status === expected; }
@@ -176,7 +176,7 @@ describe.skipIf(!enabled)('Phase 2 isolated PostgreSQL/Redis reliability', () =>
     const jobs = await queue.getJobs(['delayed', 'waiting', 'active', 'completed', 'failed'], 0, 1100);
     const acknowledged = await db.emailQueueOutbox.count({ where: { email: { ownerId: owner }, enqueuedAt: { not: null } } });
     const duplicates = jobs.length - new Set(jobs.map((job) => job.id)).size;
-    console.log('PHASE2_BULK_EVIDENCE', JSON.stringify({ records: result.emails.length, acknowledged, jobs: jobs.length, duplicates, durationMs }));
+    console.log('DELIVERY_BULK_EVIDENCE', JSON.stringify({ records: result.emails.length, acknowledged, jobs: jobs.length, duplicates, durationMs }));
     expect(result.emails).toHaveLength(1000); expect(acknowledged).toBe(1000); expect(jobs).toHaveLength(1000); expect(duplicates).toBe(0);
   }, 120000);
   it('detects missing jobs but never recreates terminal sent delivery', async () => {

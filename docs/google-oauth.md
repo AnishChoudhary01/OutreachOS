@@ -1,10 +1,12 @@
-# Phase 6B — live Google OAuth verification
+# Live Google OAuth verification
+
+> This is a dated verification record, not a current process-health assertion. Paths below use their descriptive names after repository organization; the original local evidence bytes were preserved.
 
 Completed 14 December 2026 (Asia/Calcutta) using manual browser interaction and backend/database observation. Google responses were real; no provider mocks, fabricated sessions or authentication bypasses were used.
 
 ## Configuration and startup
 
-Reviewed `docs/phase6a-deployment.md`, Google OAuth routes, Google user-info/token exchange, session middleware and frontend configuration. The ignored root `.env` already contained the Client ID and Client Secret. Neither was printed, copied into tracked content or changed by the agent. All non-Google environment fingerprints matched the baseline after verification, preserving existing application secrets and unrelated settings.
+Reviewed `docs/deployment-guide.md`, Google OAuth routes, Google user-info/token exchange, session middleware and frontend configuration. The ignored root `.env` already contained the Client ID and Client Secret. Neither was printed, copied into tracked content or changed by the agent. All non-Google environment fingerprints matched the baseline after verification, preserving existing application secrets and unrelated settings.
 
 | Setting | Value |
 |---|---|
@@ -16,7 +18,7 @@ Reviewed `docs/phase6a-deployment.md`, Google OAuth routes, Google user-info/tok
 | Requested scopes | openid email profile |
 | Session configuration | Database-backed, seven-day expiry; HttpOnly, SameSite=Lax for local HTTP |
 
-Google Cloud configuration guidance remains in the Phase 6A report: Branding, Audience and Data Access; Web application client with the exact callback; External/Testing users added under Test users (Internal only for eligible Workspace organizations). [Google's web-server OAuth guidance](https://developers.google.com/identity/protocols/oauth2/web-server) documents localhost callbacks, and [consent configuration guidance](https://developers.google.com/workspace/guides/configure-oauth-consent) describes these Console settings.
+Google Cloud configuration guidance remains in the local deployment preparation report: Branding, Audience and Data Access; Web application client with the exact callback; External/Testing users added under Test users (Internal only for eligible Workspace organizations). [Google's web-server OAuth guidance](https://developers.google.com/identity/protocols/oauth2/web-server) documents localhost callbacks, and [consent configuration guidance](https://developers.google.com/workspace/guides/configure-oauth-consent) describes these Console settings.
 
 Only the original API and frontend preview were restarted initially. The existing production frontend build already targeted localhost:4000, so no frontend rebuild was required for the server-only Client ID/Secret. At completion the normal API entry point was restored; frontend remained running. No infrastructure container restart was needed.
 
@@ -48,11 +50,11 @@ Final database snapshot: one user, one Google-linked profile, one session/active
 
 ## Files and commands
 
-New report: `docs/phase6b-google-oauth.md` (currently untracked). No application source, dependency, schema, migration or `.env` file was modified during this verification. The prior Phase 6A implementation was preserved.
+New report: `docs/google-oauth.md` (currently untracked). No application source, dependency, schema, migration or `.env` file was modified during this verification. The prior local deployment preparation implementation was preserved.
 
-Ignored local artifacts under `artifacts/local-deployment/`: `phase6b-env-fingerprints.json`, `phase6b-api.mjs`, `phase6b-api.log`, `phase6b-monitor.mjs`, `phase6b-database.jsonl`, `phase6b-final.json`. These are metadata-only local verification artifacts; they remain ignored by Git. Temporary API/database observers are no longer running.
+Ignored local artifacts under `artifacts/local-deployment/`: `google-oauth-environment-fingerprints.json`, `observe-google-oauth-api.mjs`, `google-oauth-api.log`, `monitor-google-oauth-sessions.mjs`, `google-oauth-session-history.jsonl`, `google-oauth-verification.json`. These are metadata-only local verification artifacts; they remain ignored by Git. Temporary API/database observers are no longer running.
 
-Commands/actions: inspected exact process command lines; stopped only verified API/frontend PIDs; started `node --import tsx artifacts/local-deployment/phase6b-api.mjs` temporarily, Vite preview and the read-only monitor; performed HTTP health/negative-auth checks and read-only Prisma aggregate queries; compared non-Google environment fingerprints; stopped observers; restored `node --import tsx apps/backend/src/server.ts`; ran `git diff --check` and checked artifact ignores. Existing heavy test suites were not repeated for this configuration-only/manual verification; Phase 6A results remain in its report.
+Commands/actions: inspected exact process command lines; stopped only verified API/frontend PIDs; started `node --import tsx artifacts/local-deployment/observe-google-oauth-api.mjs` temporarily, Vite preview and the read-only monitor; performed HTTP health/negative-auth checks and read-only Prisma aggregate queries; compared non-Google environment fingerprints; stopped observers; restored `node --import tsx apps/backend/src/server.ts`; ran `git diff --check` and checked artifact ignores. Existing heavy test suites were not repeated for this configuration-only/manual verification; local deployment preparation results remain in its report.
 
 Current normal startup commands, from the repository root:
 
@@ -62,8 +64,8 @@ node --import tsx apps/backend/src/server.ts
 node node_modules/vite/bin/vite.js preview --config apps/frontend/vite.config.ts --host 127.0.0.1 --port 5173 --strictPort
 ```
 
-Stop the respective process with Ctrl+C in its terminal. Do not start the delivery worker as part of Phase 6B.
+Stop the respective process with Ctrl+C in its terminal. Do not start the delivery worker as part of live Google OAuth verification.
 
 ## Completion and limitations
 
-Phase 6B is complete for this local Google account using user-confirmed browser behavior and corroborating real backend/session evidence. Additional accounts, denied consent, expired/replayed states, long-duration seven-day expiry and public HTTPS deployment were not live-tested here. Existing automated authentication coverage and Phase 6A security limitations are unchanged. Stop after Phase 6B; Ethereal and Slack remain for later explicit authorization.
+Live Google OAuth verification is complete for this local Google account using user-confirmed browser behavior and corroborating real backend/session evidence. Additional accounts, denied consent, expired/replayed states, long-duration seven-day expiry and public HTTPS deployment were not live-tested here. Existing automated authentication coverage and the dependency-audit limitations are unchanged. At this verification checkpoint, Ethereal and Slack remained outside the authorized scope.
