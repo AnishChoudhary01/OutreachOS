@@ -1,3 +1,4 @@
+import { attachmentRouter } from './routes/attachments.js';
 import express from 'express';
 import cors from 'cors';
 import { emailRouter } from './routes/emails.js';
@@ -13,5 +14,5 @@ import { requireAdmin } from './middleware/auth.js';
 import { senderRouter } from './routes/senders.js';
 export const app = express(); app.use(cors({ origin: env.FRONTEND_ORIGIN, credentials: true })); app.use(express.json({ limit: '2mb' })); app.use(loadSession); app.use(requireSameOrigin);
 const boardAdapter = new ExpressAdapter(); boardAdapter.setBasePath('/admin/queues'); createBullBoard({ queues: [new BullMQAdapter(emailQueue)], serverAdapter: boardAdapter });
-app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'outreachos-api' })); app.use('/api/auth', authRouter); app.use('/api/emails', emailRouter); app.use('/api/search', searchRouter); app.use('/api/senders', senderRouter); app.use('/admin/queues', requireAdmin, boardAdapter.getRouter());
-app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => { if (err?.name === 'ZodError') return res.status(400).json({ error: 'Validation failed', details: err.issues }); const status = err?.statusCode || 500; return res.status(status).json({ error: status === 500 ? 'Internal server error' : err.message }); });
+app.get('/api/health', (_req, res) => res.json({ status: 'ok', service: 'outreachos-api' })); app.use('/api/auth', authRouter); app.use('/api/emails', emailRouter); app.use('/api/attachments', attachmentRouter); app.use('/api/search', searchRouter); app.use('/api/senders', senderRouter); app.use('/admin/queues', requireAdmin, boardAdapter.getRouter());
+app.use((err: any, _req: express.Request, res: express.Response, _next: express.NextFunction) => { if (err?.name === 'ZodError') return res.status(400).json({ error: 'Validation failed', details: err.issues }); const status = err?.statusCode || 500; if (status === 500) console.warn('API failure code: ' + String(err?.code || err?.name || 'Error').replace(/[^A-Za-z0-9_]/g, '').slice(0, 40)); return res.status(status).json({ error: status === 500 ? 'Internal server error' : err.message }); });

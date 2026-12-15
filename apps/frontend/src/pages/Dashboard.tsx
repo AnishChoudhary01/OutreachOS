@@ -1,11 +1,12 @@
 import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Layout } from '../components/Layout';
-import { EmailTable, formatTime } from '../components/EmailTable';
+import { EmailTable } from '../components/EmailTable';
 import { Dialog } from '../components/Dialog';
+import { MessageDetail } from '../components/MessageDetail';
 import { Icon } from '../components/Icon';
-import { Notice, Spinner, StatusBadge } from '../components/ui';
-import { getEmail, isCancelled, listEmails, listSenders, searchEmails } from '../services/api';
+import { Notice, Spinner } from '../components/ui';
+import { apiBase, getEmail, isCancelled, listEmails, listSenders, searchEmails } from '../services/api';
 import type { Email, Sender } from '../types';
 import type { scheduleEmail } from '../services/api';
 const ComposeModal = lazy(() => import('../components/ComposeModal').then((m) => ({ default: m.ComposeModal })));
@@ -64,6 +65,6 @@ export function Dashboard() {
       {compose && <ComposeModal senders={senders} selectedSenderId={senderId} onSenderChange={setSenderId} onSendersChanged={setSenders} requestRef={draft} onClose={() => setCompose(false)} onScheduled={(message) => { draft.current = null; setCompose(false); changeTab('scheduled'); setQuery(''); setPage(1); setFeedback(message); setRevision((old) => old + 1); }}/>}
       {settings && <Dialog title="Workspace settings" onClose={() => setSettings(false)}><div className="dialog-content settings-sections"><section><h3>Sender accounts</h3>{senderError && <Notice>{senderError}</Notice>}<button className="ghost" onClick={() => { void listSenders().then((rows) => { setSenders(rows); setSenderId(rows[0]?.id || ''); setSenderError(''); }).catch(() => setSenderError('Unable to load senders. Try again.')); }}>Refresh senders</button><div className="sender-section" style={{ marginTop: 16 }}><SenderPicker senders={senders} value={senderId} onChange={setSenderId} onSendersChanged={setSenders}/></div></section><SlackSettings/></div></Dialog>}
     </Suspense>
-    {detail && <Dialog title={detail.subject} onClose={() => { detailSequence.current++; detailAbort.current?.abort(); setDetail(null); }} full><div className="message-detail-body">{detailError && <Notice>{detailError}</Notice>}{detailLoading && <Spinner/>}<header className="message-sender"><div className="avatar">{detail.sender?.name?.[0]?.toUpperCase() || '·'}</div><div><strong>{detail.sender?.name || 'Loading sender…'}</strong><span>{detail.sender?.email || ''}</span><small>to {detail.recipientEmail}</small></div><time>{formatTime(detail.sentTime || detail.scheduledTime)}</time></header><div className="message-metadata"><span><StatusBadge status={detail.status}/></span><span>Requested {formatTime(detail.scheduledTime)}</span><span>Effective {formatTime(detail.nextAttemptAt || detail.scheduledTime)}</span>{detail.sentTime && <span>Sent {formatTime(detail.sentTime)}</span>}</div>{detail.lastError && <Notice tone="info">{detail.lastError}</Notice>}<div className="email-detail">{detail.body}</div><p className="compose-hint">Times shown in {Intl.DateTimeFormat().resolvedOptions().timeZone}. Uncertain deliveries require review and are not marked successful.</p></div></Dialog>}
+    {detail && <Dialog title={detail.subject} onClose={() => { detailSequence.current++; detailAbort.current?.abort(); setDetail(null); }} full><MessageDetail email={detail} loading={detailLoading} error={detailError} attachmentBase={apiBase}/></Dialog>}
   </Layout>;
 }

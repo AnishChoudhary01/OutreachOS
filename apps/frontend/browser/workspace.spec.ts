@@ -48,11 +48,11 @@ test('profile, folders, status distinctions, pagination and details use actual b
 });
 test('CSV/text parsing, recipient counts, invalid files and compose validation', async ({ page }) => {
   await page.goto('/dashboard'); await openCompose(page); await page.getByRole('button', { name: 'Schedule emails', exact: true }).click(); await expect(page.getByRole('alert')).toContainText('Add a sender');
-  await page.locator('input[type=file]').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from('\uFEFFName,Email\r\n"Brown, Oliver",ONE@example.test\r\nSarah,two@example.test\r\nDuplicate,one@example.test\r\nInvalid,broken') });
+  await page.locator('input[type=file][accept*="text/csv"]').setInputFiles({ name: 'contacts.csv', mimeType: 'text/csv', buffer: Buffer.from('\uFEFFName,Email\r\n"Brown, Oliver",ONE@example.test\r\nSarah,two@example.test\r\nDuplicate,one@example.test\r\nInvalid,broken') });
   await expect(page.getByText('2 valid recipients', { exact: true })).toBeVisible(); await expect(page.getByText('1 duplicate removed')).toBeVisible(); await expect(page.getByText('1 invalid: broken')).toBeVisible();
-  await page.locator('input[type=file]').setInputFiles({ name: 'contacts.txt', mimeType: 'text/plain', buffer: Buffer.from('one@example.test\n two@example.test;one@example.test') });
+  await page.locator('input[type=file][accept*="text/csv"]').setInputFiles({ name: 'contacts.txt', mimeType: 'text/plain', buffer: Buffer.from('one@example.test\n two@example.test;one@example.test') });
   await expect(page.getByText('2 valid recipients', { exact: true })).toBeVisible();
-  await page.locator('input[type=file]').setInputFiles({ name: 'image.png', mimeType: 'image/png', buffer: Buffer.from('not a recipient list') }); await expect(page.getByRole('alert')).toContainText('CSV or text file');
+  await page.locator('input[type=file][accept*="text/csv"]').setInputFiles({ name: 'image.png', mimeType: 'image/png', buffer: Buffer.from('not a recipient list') }); await expect(page.getByRole('alert')).toContainText('CSV or text file');
   await shot(page,'compose-desktop'); await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0); await expect(page.getByRole('button', { name: 'Compose', exact: true })).toBeFocused();
 });
 test('schedules once after double click and displays accepted queue handoff feedback', async ({ page }) => {
@@ -163,7 +163,7 @@ test('compose reference layout, recipient editing and send-later apply/cancel', 
   await shot(page,'compose-reference-schedule');
   await page.keyboard.press('Escape'); await expect(input).toHaveCount(0);
   await expect(page.getByRole('dialog',{name:'Compose New Email'})).toBeVisible();
-  await page.locator('input[type=file]').setInputFiles({name:'reference.csv',mimeType:'text/csv',buffer:Buffer.from('Email\nfirst@example.test\nsecond@example.test\nthird@example.test\nfourth@example.test\nfifth@example.test\nsixth@example.test\nseventh@example.test')});
+  await page.locator('input[type=file][accept*="text/csv"]').setInputFiles({name:'reference.csv',mimeType:'text/csv',buffer:Buffer.from('Email\nfirst@example.test\nsecond@example.test\nthird@example.test\nfourth@example.test\nfifth@example.test\nsixth@example.test\nseventh@example.test')});
   const chips=page.getByRole('button',{name:'Edit recipients',exact:true});
   await expect(chips).toContainText('+4'); await shot(page,'compose-reference-recipients');
   await chips.click(); await expect(page.getByLabel('To',{exact:true})).toBeFocused();
@@ -171,4 +171,32 @@ test('compose reference layout, recipient editing and send-later apply/cancel', 
   await page.getByLabel('Subject',{exact:true}).focus();
   await expect(chips).toContainText('updated@example.test');
   await page.keyboard.press('Escape'); await expect(page.getByRole('dialog')).toHaveCount(0);
+});
+
+
+test('uploads, previews, removes and schedules persistent attachments', async ({ page }) => {
+  await page.goto('/dashboard'); await openCompose(page); const subject=await fields(page,'Attachment browser '+randomUUID());
+  const file=page.locator('#compose-attachments');
+  const png=Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZ1sAAAAASUVORK5CYII=','base64');
+  const chooserPromise=page.waitForEvent('filechooser');
+  await page.getByRole('button',{name:'Add attachments',exact:true}).click();
+  const chooser=await chooserPromise;
+  await chooser.setFiles({name:'proof.png',mimeType:'image/png',buffer:png});
+  const preview=page.getByRole('img',{name:'proof.png',exact:true});
+  await expect(preview).toBeVisible();
+  await expect.poll(()=>preview.evaluate((el: HTMLImageElement)=>el.naturalWidth)).toBe(1);
+  await page.getByRole('button',{name:'Remove attachment proof.png',exact:true}).click();
+  await expect(preview).toHaveCount(0);
+  await file.setInputFiles({name:'too-large.txt',mimeType:'text/plain',buffer:Buffer.alloc(5*1024*1024+1,97)});
+  await expect(page.getByRole('alert')).toContainText('5 MB each');
+  await file.setInputFiles([{name:'proof.png',mimeType:'image/png',buffer:png},{name:'notes.txt',mimeType:'text/plain',buffer:Buffer.from('Persistent attachment browser fixture')}]);
+  await expect(preview).toBeVisible(); await expect(page.getByRole('link',{name:'notes.txt',exact:true})).toBeVisible();
+  await expect(page.getByRole('button',{name:'Schedule emails',exact:true})).toBeEnabled();
+  await shot(page,'compose-attachments');
+  await page.getByRole('button',{name:'Schedule emails',exact:true}).click();
+  await expect(page.getByRole('dialog')).toHaveCount(0);
+  const record=await db.email.findFirstOrThrow({where:{ownerId:owner,subject},include:{schedule:{include:{attachments:{include:{attachment:true}}}}}});
+  expect(record.schedule.attachments).toHaveLength(2);
+  expect(record.schedule.attachments.map(a=>a.attachment.filename).sort()).toEqual(['notes.txt','proof.png']);
+  expect(record.status).toBe('scheduled');
 });

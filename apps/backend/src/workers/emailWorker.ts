@@ -1,3 +1,4 @@
+import { deliveryAttachments } from '../services/attachments.js';
 import { DelayedError, Job, UnrecoverableError, Worker } from 'bullmq';
 import { PrismaClient } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
@@ -11,7 +12,7 @@ import { acquireSenderGate, releaseSenderGate } from '../services/senderGate.js'
 import { persistDeferral, dispersedRetryAt, oldestEligible } from '../services/deferral.js';
 import { resolveSenderSmtp, type SmtpAccount } from '../services/smtpAccounts.js';
 import { sendEmail, type DeliveryResult, type EmailMessage } from '../services/mailer.js';
-import { classifyDeliveryFailure } from '../services/deliveryErrors.js';
+import { DeliveryFailure, classifyDeliveryFailure } from '../services/deliveryErrors.js';
 import { claimEmail, finishAttempt, recoverExpiredClaims, terminalStatuses } from '../services/deliveryState.js';
 import { notifyRateLimit, captureReservationAlert, persistHourlyNotification } from '../services/slack.js';
 
@@ -114,6 +115,13 @@ export function createEmailProcessor({ db = prisma, deliver = sendEmail, reserve
         await commit(db, email.id, token, { status: 'failed', lastError: 'SMTP_CREDENTIALS_UNAVAILABLE' }, 'failed_before_smtp');
         throw new UnrecoverableError('SMTP credentials unavailable');
       }
+      let attachments: Awaited<ReturnType<typeof deliveryAttachments>>;
+      try { attachments = await deliveryAttachments(email.scheduleId, email.ownerId, db); }
+      catch (error) {
+        if (!(error instanceof DeliveryFailure)) throw error;
+        await commit(db, email.id, token, { status: 'failed', lastError: 'ATTACHMENT_UNAVAILABLE' }, 'failed_before_smtp');
+        throw new UnrecoverableError('Attachment unavailable before SMTP');
+      }
       const gate = await acquireSenderGate(db, email.senderId, email.id, token, policy.minDelayMs);
       gateTaken = gate.allowed;
       if (!gate.allowed) {
@@ -147,7 +155,7 @@ export function createEmailProcessor({ db = prisma, deliver = sendEmail, reserve
       let result: DeliveryResult;
       try {
         smtpInvoked = true;
-        try { result = await deliver({ from: `${email.sender.name} <${email.sender.email}>`, to: email.recipientEmail, subject: email.subject, text: email.body }, account); } finally { smtpSettled = true; }
+        try { result = await deliver({ from: `${email.sender.name} <${email.sender.email}>`, to: email.recipientEmail, subject: email.subject, text: email.body, ...(attachments.length ? { attachments } : {}) }, account); } finally { smtpSettled = true; }
       } catch (error) {
         const failure = classifyDeliveryFailure(error);
         const retry = failure.kind === 'retryable' && email.attemptCount + 1 < maxAttempts;

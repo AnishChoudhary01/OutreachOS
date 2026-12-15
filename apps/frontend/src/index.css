@@ -280,3 +280,58 @@ button:focus-visible, a:focus-visible, input:focus-visible, select:focus-visible
 .compose-dialog:has(#compose-email-form) .schedule-done { border-radius:999px; padding:5px 22px; font-size:12px; }
 @media(max-width:800px) { #compose-email-form { width:calc(100% - 40px); margin-top:16px; } #compose-email-form .compose-body { min-height:340px; }.compose-dialog:has(#compose-email-form) .dialog-title h2 { font-size:19px; } }
 @media(max-width:600px) { #compose-email-form .compose-row { grid-template-columns:1fr; gap:0; padding-top:10px; } #compose-email-form .sender-picker-compact { grid-template-columns:40px minmax(0,1fr); } #compose-email-form .sender-options-toggle { grid-row:2; grid-column:2; justify-self:start; } #compose-email-form .sender-management { grid-column:1 / -1; } #compose-email-form .compose-options { gap:12px; } .compose-dialog:has(#compose-email-form) .schedule-popover { position:fixed; top:64px; right:10px; width:min(320px,calc(100vw - 20px)); } }
+
+.compose-attachments { margin-top:12px; }
+.attach-button { display:inline-flex; align-items:center; gap:6px; padding:5px 0; border:0; background:none; color:var(--color-primary); font-size:12px; }
+.attachment-help { margin-left:12px; color:#64748b; font-size:10px; }
+.attachment-list { display:flex; flex-wrap:wrap; gap:12px; margin-top:8px; }
+.attachment-card { position:relative; width:180px; border:1px solid #edf0ee; border-radius:8px; overflow:hidden; background:#fafafa; }
+.attachment-card > img { display:block; width:100%; height:110px; object-fit:contain; background:#f4f7f5; }
+.attachment-card > div { padding:10px 30px 10px 10px; }
+.attachment-card a { display:block; font-size:11px; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
+.attachment-card small { display:block; color:#64748b; font-size:10px; margin-top:4px; }
+.attachment-card > button { position:absolute; right:1px; bottom:6px; width:26px; height:26px; }
+.detail-attachments { display:flex; gap:12px; flex-wrap:wrap; }
+.detail-attachments a { display:flex; gap:6px; align-items:center; padding:12px; border:1px solid #edf0ee; border-radius:7px; font-size:12px; }
+.detail-attachments small { color:#64748b; }
+
+/* Email reader: keep delivery evidence readable without crowding the message. */
+.message-detail-body { width: min(100%, 1040px); margin: 24px auto 60px; padding: 0 40px; }
+.message-detail-loading { display: flex; gap: 8px; align-items: center; margin-bottom: 18px; color: #64748b; font-size: 12px; }
+.message-sender { display: grid; grid-template-columns: 40px minmax(0, 1fr) auto; gap: 14px; align-items: start; }
+.message-sender .avatar { width: 40px; height: 40px; background: var(--color-primary); color: white; font-size: 16px; }
+.message-sender-info { min-width: 0; padding-top: 2px; }
+.message-sender-identity { display: flex; align-items: baseline; flex-wrap: wrap; gap: 4px 8px; line-height: 1.6; overflow-wrap: anywhere; }
+.message-sender-identity strong { font-size: 14px; font-weight: 600; }
+.message-sender-identity > span { color: #64748b; font-size: 12px; }
+.message-recipient { margin-top: 4px; font-size: 12px; line-height: 1.6; overflow-wrap: anywhere; }
+.message-recipient > span { color: #64748b; margin-right: 5px; }
+.message-display-time { padding-top: 5px; color: #64748b; font-size: 12px; white-space: nowrap; }
+.message-delivery { margin: 24px 0 0 54px; padding: 14px 16px; display: flex; gap: 18px; align-items: flex-start; border: 1px solid #edf0ee; border-radius: 8px; background: #fafcfb; }
+.message-delivery .status-badge { margin-top: 2px; flex-shrink: 0; }
+.message-metadata { display: flex; flex-wrap: wrap; gap: 12px 28px; margin: 0; }
+.message-metadata > div { display: grid; gap: 5px; }
+.message-metadata dt { color: #64748b; font-size: 11px; }
+.message-metadata dd { margin: 0; font-size: 12px; line-height: 1.5; }
+.message-detail-body > .email-detail { margin: 30px 0 32px 54px; min-height: 120px; color: #263347; font-size: 14px; line-height: 1.85; }
+.message-detail-body > .notice { margin-left: 54px; overflow-wrap: anywhere; }
+.message-attachments { margin: 0 0 30px 54px; }
+.message-attachments h3 { margin: 0 0 12px; font-size: 12px; font-weight: 500; }
+.message-attachments h3 span { color: #64748b; }
+.message-attachments .detail-attachments a { width: 260px; max-width: 100%; padding: 12px; gap: 12px; background: #fafcfb; }
+.message-attachments .detail-attachments a:hover { background: #f0faf4; border-color: #b5dec4; }
+.message-attachment-icon { display: grid; place-items: center; width: 36px; height: 40px; flex-shrink: 0; color: var(--color-primary); background: #e5f6ec; border-radius: 5px; }
+.message-attachment-info { display: flex; flex-direction: column; gap: 5px; min-width: 0; }
+.message-attachment-info strong { font-weight: 500; overflow-wrap: anywhere; }
+.message-attachment-info small { font-size: 11px; }
+.message-detail-note { margin-left: 54px; padding-top: 16px; border-top: 1px solid #edf0ee; color: #64748b; font-size: 11px; line-height: 1.8; }
+@media (max-width: 600px) {
+  .message-detail-body { margin-top: 16px; padding: 0 20px; }
+  .message-sender { grid-template-columns: 36px minmax(0, 1fr); gap: 10px; }
+  .message-sender .avatar { width: 36px; height: 36px; }
+  .message-display-time { grid-column: 2; padding-top: 0; }
+  .message-delivery { margin-left: 0; flex-wrap: wrap; gap: 12px; }
+  .message-metadata { gap: 12px 20px; }
+  .message-detail-body > .email-detail, .message-detail-body > .notice, .message-attachments, .message-detail-note { margin-left: 0; }
+}
+@media(max-width:600px) { .attachment-help { display:block; margin:3px 0; } }

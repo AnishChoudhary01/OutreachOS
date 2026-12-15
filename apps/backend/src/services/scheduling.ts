@@ -1,14 +1,15 @@
+import { bindAttachments, MAX_ATTACHMENTS } from './attachments.js';
 import type { PrismaClient } from '@prisma/client';
 import { createHash, randomUUID } from 'node:crypto';
 import { prisma } from '../db.js';
 import { env } from '../config/env.js';
 import { stableJobId } from '../queues/jobIds.js';
 
-export type ScheduleInput = { ownerId: string; senderId: string; recipients: string[]; subject: string; body: string; startTime: Date; delayBetweenEmailsMs: number; maxEmailsPerHour: number; idempotencyKey: string };
+export type ScheduleInput = { attachmentIds?: string[]; ownerId: string; senderId: string; recipients: string[]; subject: string; body: string; startTime: Date; delayBetweenEmailsMs: number; maxEmailsPerHour: number; idempotencyKey: string };
 export function executionTimes(startTime: Date, delayMs: number, count: number) { return Array.from({ length: count }, (_, i) => new Date(startTime.getTime() + i * delayMs)); }
 export function normalizeRecipients(recipients: string[]) { return [...new Set(recipients.map((r) => r.trim().toLowerCase()))]; }
 export function requestFingerprint(input: Omit<ScheduleInput, 'ownerId' | 'idempotencyKey'>) {
-  return createHash('sha256').update(JSON.stringify({ senderId: input.senderId, recipients: normalizeRecipients(input.recipients).sort(), subject: input.subject.trim(), body: input.body, startTime: input.startTime.toISOString(), delayBetweenEmailsMs: input.delayBetweenEmailsMs, maxEmailsPerHour: input.maxEmailsPerHour })).digest('hex');
+  return createHash('sha256').update(JSON.stringify({ ...((input.attachmentIds?.length) ? { attachmentIds: [...new Set(input.attachmentIds)].sort() } : {}), senderId: input.senderId, recipients: normalizeRecipients(input.recipients).sort(), subject: input.subject.trim(), body: input.body, startTime: input.startTime.toISOString(), delayBetweenEmailsMs: input.delayBetweenEmailsMs, maxEmailsPerHour: input.maxEmailsPerHour })).digest('hex');
 }
 const include = { emails: { orderBy: [{ scheduledTime: 'asc' as const }, { id: 'asc' as const }], include: { queueIntent: true } } };
 type Stored = NonNullable<Awaited<ReturnType<typeof findSchedule>>>;
@@ -27,6 +28,8 @@ function response(schedule: Stored, created: boolean) {
   return { ...schedule, created, queueStatus: blocked ? 'review_required' as const : pending ? 'pending' as const : 'queued' as const };
 }
 export async function scheduleEmails(input: ScheduleInput, db: PrismaClient = prisma) {
+  const attachmentIds = [...new Set(input.attachmentIds || [])].sort();
+  if (attachmentIds.length > MAX_ATTACHMENTS) throw Object.assign(new Error('At most 5 attachments are allowed'), { statusCode: 400 });
   const fingerprint = requestFingerprint(input);
   const existing = await findSchedule(input.ownerId, input.idempotencyKey, db);
   if (existing) return replay(existing, fingerprint); // Replays remain valid after start time or sender deactivation.
@@ -36,6 +39,7 @@ export async function scheduleEmails(input: ScheduleInput, db: PrismaClient = pr
   try {
     const result = await db.$transaction(async (tx) => {
       const schedule = await tx.schedule.create({ data: { ownerId: input.ownerId, senderId: input.senderId, idempotencyKey: input.idempotencyKey, requestFingerprint: fingerprint, delayBetweenEmailsMs: input.delayBetweenEmailsMs, maxEmailsPerHour: Math.min(input.maxEmailsPerHour, env.MAX_EMAILS_PER_HOUR_PER_SENDER), startTime: input.startTime } });
+      await bindAttachments(tx, input.ownerId, schedule.id, attachmentIds);
       const recipients = normalizeRecipients(input.recipients).sort();
       const times = executionTimes(input.startTime, input.delayBetweenEmailsMs, recipients.length);
       const emails = recipients.map((recipientEmail, i) => { const id = randomUUID(); return { id, ownerId: input.ownerId, scheduleId: schedule.id, senderId: input.senderId, recipientEmail, subject: input.subject.trim(), body: input.body, scheduledTime: times[i], bullmqJobId: stableJobId(id) }; });

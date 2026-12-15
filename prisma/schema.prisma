@@ -27,6 +27,7 @@ model User {
   avatarUrl String?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
+  attachments Attachment[]
   sessions Session[]
   oauthStates OAuthState[]
   senders Sender[]
@@ -122,6 +123,7 @@ model Schedule {
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
   sender Sender @relation(fields: [senderId], references: [id], onDelete: Restrict)
+  attachments ScheduleAttachment[]
   emails Email[]
   owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
   @@index([senderId, createdAt])
@@ -216,4 +218,26 @@ model DeliveryAttempt {
   messageId String?
   @@index([emailId, claimedAt])
   @@index([quotaPending, quotaNamespace])
+}
+
+model Attachment {
+  id String @id @default(uuid())
+  ownerId String
+  filename String
+  contentType String
+  size Int
+  sha256 String
+  data Bytes
+  createdAt DateTime @default(now())
+  owner User @relation(fields: [ownerId], references: [id], onDelete: Cascade)
+  schedules ScheduleAttachment[]
+  @@index([ownerId, createdAt])
+}
+model ScheduleAttachment {
+  scheduleId String
+  attachmentId String
+  schedule Schedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  attachment Attachment @relation(fields: [attachmentId], references: [id], onDelete: NoAction)
+  @@id([scheduleId, attachmentId])
+  @@index([attachmentId])
 }

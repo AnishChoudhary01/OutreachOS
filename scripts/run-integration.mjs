@@ -15,12 +15,13 @@ const legacySuites = { phase2: 'delivery', phase3: 'rate-limiting', phase4: 'int
 const requested = process.argv[2] || 'all';
 const suite = legacySuites[requested] || requested;
 const suites = {
+  attachments: ['apps/backend/tests/attachments.integration.test.ts'],
   delivery: ['apps/backend/tests/delivery.integration.test.ts'],
   'rate-limiting': ['apps/backend/tests/rate-limiting.integration.test.ts'],
   integrations: ['apps/backend/tests/slack-search.integration.test.ts'],
   authentication: ['apps/backend/tests/authentication.integration.test.ts'],
 };
-if (suite !== 'all' && !Object.hasOwn(suites, suite)) throw new Error('Expected all, delivery, rate-limiting, integrations, or authentication');
+if (suite !== 'all' && !Object.hasOwn(suites, suite)) throw new Error('Expected all, attachments, delivery, rate-limiting, integrations, or authentication');
 const files = suite === 'all' ? Object.values(suites).flat() : suites[suite];
 const result = spawnSync(process.execPath, ['node_modules/vitest/vitest.mjs', 'run', ...files, '--maxWorkers=1', '--no-file-parallelism', ...process.argv.slice(3)], { cwd: root, env, stdio: 'inherit' });
 if (result.error) throw result.error;

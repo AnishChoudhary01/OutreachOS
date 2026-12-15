@@ -10,6 +10,7 @@ Object.assign(process.env, isolated, { NODE_ENV: 'test', INTEGRATION_RUN_AUTHORI
   SMTP_ENCRYPTION_KEY: randomUUID() + randomUUID(), TOKEN_ENCRYPTION_KEY: randomUUID() + randomUUID(), BULL_BOARD_ADMIN_EMAILS: adminEmail,
   FRONTEND_ORIGIN: 'http://127.0.0.1:5174', VITE_API_URL: 'http://127.0.0.1:4100', PORT: '4100', DELIVERY_LEASE_MS: '10000',
 });
+const browserDatabase = new URL(process.env.DATABASE_URL); browserDatabase.searchParams.set('connection_limit', '4'); process.env.DATABASE_URL = browserDatabase.toString();
 assertIntegrationEnvironment(process.env);
 const { prisma } = await import('../apps/backend/src/db.ts');
 const { hashToken } = await import('../apps/backend/src/services/crypto.ts');
@@ -35,7 +36,8 @@ try {
   await prisma.emailIndexOutbox.createMany({ data: [...planned.emails,...history.emails].map((e)=>({userId:owner.id,emailId:e.id})) });
   Object.assign(process.env,{ BROWSER_SESSION_TOKEN: raw, BROWSER_ADMIN_TOKEN: adminRaw, BROWSER_OWNER_ID: owner.id, BROWSER_ADMIN_OWNER_ID: admin.id, BROWSER_SENDER_ID: sender.id, BROWSER_SEEDED_EMAIL: planned.emails[0].id });
   backend = fork('apps/backend/tests/fixtures/browserServer.ts', { execArgv:['--import','tsx'], env:process.env, stdio:['ignore','pipe','pipe','ipc'] });
-  backend.stderr.on('data',()=>{});
+  backend.stdout.on('data',()=>{});
+  backend.stderr.on('data',(chunk)=>{ for(const line of chunk.toString().split(/\r?\n/)) if(/^API failure code: [A-Za-z0-9_]+$/.test(line)) process.stderr.write(line+'\n'); });
   await new Promise((resolve,reject)=>{ const timer=setTimeout(()=>reject(new Error('Isolated browser API startup timed out')),30000); backend.once('message',()=>{clearTimeout(timer);resolve();}); backend.once('exit',()=>{clearTimeout(timer);reject(new Error('Isolated browser API did not start'));}); });
   const built = spawnSync(process.execPath, ['scripts/build-frontend.mjs'], { env: { ...process.env, NODE_ENV: 'production' }, stdio: 'pipe' });
   if (built.status !== 0) throw new Error('Isolated browser production build failed');
