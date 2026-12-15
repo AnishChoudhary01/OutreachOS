@@ -1,10 +1,10 @@
-import type { Email } from '../types';
+import { useEffect, useState } from 'react';
+import type { Attachment, Email } from '../types';
 import { formatTime } from './EmailTable';
 import { Icon } from './Icon';
 import { Notice, Spinner, StatusBadge } from './ui';
 
 export function MessageDetail({ email, loading, error, attachmentBase }: { email: Email; loading: boolean; error: string; attachmentBase: string }) {
-  const timezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   return <article className="message-detail-body" aria-busy={loading}>
     {error && <Notice>{error}</Notice>}
     {loading && <div className="message-detail-loading"><Spinner/><span>Loading full email…</span></div>}
@@ -16,7 +16,7 @@ export function MessageDetail({ email, loading, error, attachmentBase }: { email
       </div>
       <time className="message-display-time" dateTime={email.sentTime || email.scheduledTime}>{formatTime(email.sentTime || email.scheduledTime)}</time>
     </header>
-    <section className="message-delivery" aria-label="Delivery information">
+    <section className="message-delivery" aria-label="Delivery details">
       <StatusBadge status={email.status}/>
       <dl className="message-metadata">
         <div><dt>Requested</dt><dd><time dateTime={email.scheduledTime}>{formatTime(email.scheduledTime)}</time></dd></div>
@@ -28,11 +28,28 @@ export function MessageDetail({ email, loading, error, attachmentBase }: { email
     <div className="email-detail">{email.body}</div>
     {!!email.attachments?.length && <section className="message-attachments" aria-label="Email attachments">
       <h3>Attachments <span>({email.attachments.length})</span></h3>
-      <div className="detail-attachments">{email.attachments.map((file) => <a key={file.id} href={attachmentBase + '/api/attachments/' + encodeURIComponent(file.id)} download>
-        <span className="message-attachment-icon"><Icon name="attach" size={20}/></span>
-        <span className="message-attachment-info"><strong>{file.filename}</strong><small>{(file.size / 1024).toFixed(1)} KB · Download</small></span>
-      </a>)}</div>
+      <div className="detail-attachments">{email.attachments.map((file) => <MessageAttachment key={file.id} file={file} attachmentBase={attachmentBase}/>)}</div>
     </section>}
-    <footer className="message-detail-note">Times shown in {timezone}. Uncertain deliveries require review and are not marked successful.</footer>
   </article>;
+}
+
+function MessageAttachment({ file, attachmentBase }: { file: Attachment; attachmentBase: string }) {
+  const [preview, setPreview] = useState('');
+  const image = ['image/png', 'image/jpeg', 'image/gif'].includes(file.contentType);
+  const href = attachmentBase + '/api/attachments/' + encodeURIComponent(file.id);
+  useEffect(() => {
+    setPreview('');
+    if (!image) return;
+    const controller = new AbortController(); let url = '';
+    void fetch(href, { credentials: 'include', signal: controller.signal }).then(async (response) => {
+      if (!response.ok) throw new Error('Preview unavailable');
+      const blob = await response.blob();
+      if (!controller.signal.aborted) { url = URL.createObjectURL(blob); setPreview(url); }
+    }).catch(() => { /* Keep the authenticated download available if its thumbnail cannot load. */ });
+    return () => { controller.abort(); if (url) URL.revokeObjectURL(url); };
+  }, [href, image]);
+  return <a href={href} download title={'Download ' + file.filename}>
+    {preview ? <img className="message-attachment-preview" src={preview} alt={file.filename} onError={() => setPreview('')}/> : <span className="message-attachment-icon"><Icon name="attach" size={24}/></span>}
+    <span className="message-attachment-info"><strong>{file.filename}</strong><small>{(file.size / 1024).toFixed(1)} KB</small></span>
+  </a>;
 }

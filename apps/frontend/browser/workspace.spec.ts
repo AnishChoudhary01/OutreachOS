@@ -39,7 +39,7 @@ test('login, protected routing, profile and genuine logout', async ({ page, cont
 });
 test('profile, folders, status distinctions, pagination and details use actual backend records', async ({ page }) => {
   await page.goto('/dashboard'); await expect(page.getByText('Oliver Brown', { exact: true }).first()).toBeVisible();
-  await expect(page.getByText('Deferred', { exact: true })).toBeVisible(); await expect(page.getByText('Asia/Calcutta').or(page.getByText('Asia/Kolkata')).first()).toBeVisible();
+  await expect(page.getByText('Deferred', { exact: true })).toBeVisible(); await expect(page.getByText(/Times shown in|Your local time/)).toHaveCount(0);
   await shot(page,'scheduled-desktop'); await page.getByRole('button', { name: 'Next', exact: true }).click(); await expect(page.getByText('2 / 2')).toBeVisible();
   await page.getByRole('button', { name: /^Sent/ }).click(); await expect(page.getByText('Failed', { exact: true })).toBeVisible(); await expect(page.getByText('Uncertain - review required', { exact: true })).toBeVisible(); await shot(page,'sent-desktop');
   await page.getByRole('button', { name: /^Open email to/ }).first().click(); await expect(page.getByRole('dialog')).toBeVisible(); await expect(page.getByRole('dialog').getByText(/Hi there, just wanted/)).toBeVisible(); await shot(page,'email-detail');
@@ -199,4 +199,15 @@ test('uploads, previews, removes and schedules persistent attachments', async ({
   expect(record.schedule.attachments).toHaveLength(2);
   expect(record.schedule.attachments.map(a=>a.attachment.filename).sort()).toEqual(['notes.txt','proof.png']);
   expect(record.status).toBe('scheduled');
+  await page.getByRole('button',{name:subject,exact:true}).click();
+  const detail=page.getByRole('dialog');
+  const detailPreview=detail.getByRole('img',{name:'proof.png',exact:true});
+  await expect(detailPreview).toBeVisible();
+  await expect.poll(()=>detailPreview.evaluate((el: HTMLImageElement)=>el.naturalWidth)).toBe(1);
+  await expect(detail.getByText(/Times shown in|Uncertain deliveries require review/)).toHaveCount(0);
+  await expect(detail.getByText('Requested',{exact:true})).toBeVisible();
+  await expect(detail.locator('details')).toHaveCount(0);
+  const delivery=detail.getByRole('region',{name:'Delivery details'});
+  expect(await delivery.evaluate(el=>el.getBoundingClientRect().bottom)).toBeLessThanOrEqual(await detail.locator('.email-detail').evaluate(el=>el.getBoundingClientRect().top));
+  await shot(page,'email-detail-attachments');
 });

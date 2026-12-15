@@ -169,9 +169,14 @@ export function createEmailProcessor({ db = prisma, deliver = sendEmail, reserve
       // SMTP has returned success. No error after this point may route back to a retryable send.
       try {
         const committed = await commit(db, email.id, token, { status: 'sent', sentTime: new Date(), messageId: result.messageId, previewUrl: result.previewUrl, lastError: null }, 'accepted');
-        if (!committed) throw new Error('Delivery ownership expired after SMTP acceptance');
-      } catch {
-        try { await commit(db, email.id, token, { status: 'uncertain', messageId: result.messageId, lastError: 'SMTP_ACCEPTED_DATABASE_COMMIT_UNKNOWN' }, 'uncertain'); } catch { /* Expired lease recovery preserves uncertainty if PostgreSQL is still unavailable. */ }
+        if (!committed) throw Object.assign(new Error('Delivery ownership expired after SMTP acceptance'), { code: 'DELIVERY_CLAIM_LOST' });
+      } catch (error) {
+        // Log only bounded diagnostic categories: Prisma messages can contain queries or credentials.
+        const failure = error as { code?: unknown; name?: unknown } | null;
+        const code = typeof failure?.code === 'string' && /^(P\d{4}|DELIVERY_CLAIM_LOST)$/.test(failure.code) ? failure.code
+          : failure?.name === 'PrismaClientValidationError' ? 'PRISMA_VALIDATION' : 'UNKNOWN_COMMIT_FAILURE';
+        console.warn('SMTP acceptance persistence failed', { emailId: email.id, code });
+        try { await commit(db, email.id, token, { status: 'uncertain', messageId: result.messageId, previewUrl: result.previewUrl, lastError: 'SMTP_ACCEPTED_DATABASE_COMMIT_UNKNOWN' }, 'uncertain'); } catch { /* Expired lease recovery preserves uncertainty if PostgreSQL is still unavailable. */ }
         throw new UnrecoverableError('SMTP accepted; database outcome uncertain. Automatic resend prohibited');
       }
     } finally {

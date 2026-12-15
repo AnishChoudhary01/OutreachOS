@@ -11,11 +11,10 @@ export function Login() {
     {messages[params.get('auth') || ''] && <Notice tone="info">{messages[params.get('auth')!]}</Notice>}
     {error && <><Notice>{error}</Notice><button className="ghost" onClick={reload}>Retry connection</button></>}
     <div className="login-divider"><span>or sign in through email</span></div>
-    <div className="login-email-preview" role="group" aria-label="Email login preview" aria-describedby="email-login-note">
+    <div className="login-email-preview" role="group" aria-label="Email login preview">
       <input type="email" placeholder="Email ID" aria-label="Email ID" disabled/>
       <input type="password" placeholder="Password" aria-label="Password" disabled/>
       <button className="login-email-button" type="button" disabled>Login</button>
     </div>
-    <p className="login-note" id="email-login-note">Email and password sign-in is a visual preview. Use Google to sign in.</p>
   </section></main>;
 }

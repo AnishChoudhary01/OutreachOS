@@ -106,4 +106,30 @@ describe.skipIf(process.env.RUN_INTEGRATION_TESTS !== 'true')('Persistent owned 
     expect(deliver).not.toHaveBeenCalled();
     expect(await db.email.findUniqueOrThrow({where:{id:planned.emails[0].id}})).toMatchObject({attemptCount:0,lastError:'ATTACHMENT_UNAVAILABLE'});
   });
+  it.each([
+    { error: { code: 'P2024', message: 'private database connection details' }, code: 'P2024' },
+    { error: { name: 'PrismaClientValidationError', message: 'private query values' }, code: 'PRISMA_VALIDATION' },
+    { error: { code: 'private-secret', message: 'private SMTP credentials' }, code: 'UNKNOWN_COMMIT_FAILURE' },
+  ])('preserves accepted attachment evidence and prohibits resend on $code', async ({ error, code }) => {
+    const a=await upload(); const planned=await schedule(input([a.id])); const id=planned.emails[0].id;
+    const { finishAttempt }=await import('../src/services/deliveryState.js');
+    const deliver=vi.fn(async()=>({messageId:'<accepted-attachment@test>',previewUrl:'https://ethereal.email/message/controlled-private-preview'}));
+    const warn=vi.spyOn(console,'warn').mockImplementation(()=>undefined);
+    try {
+      const options={deliver,leaseMs:10000,reserve:async()=>({allowed:true,retryAt:Date.now()}),notify:async()=>undefined,
+        commit:async (...args: Parameters<typeof finishAttempt>)=>{if(args[3].status==='sent')throw error;return finishAttempt(...args);}};
+      workers.push(startWorker(options));
+      await (await import('../src/services/queueOutbox.js')).createReconciler()();
+      await until(async()=> (await db.email.findUniqueOrThrow({where:{id}})).status==='uncertain');
+      const job=await queue.getJob(planned.emails[0].bullmqJobId);
+      await until(async()=> (await job!.getState())==='failed');
+      const record=await db.email.findUniqueOrThrow({where:{id},include:{deliveryAttempts:true}});
+      expect(record).toMatchObject({status:'uncertain',sentTime:null,attemptCount:1,messageId:'<accepted-attachment@test>',previewUrl:'https://ethereal.email/message/controlled-private-preview',lastError:'SMTP_ACCEPTED_DATABASE_COMMIT_UNKNOWN'});
+      expect(record.deliveryAttempts).toHaveLength(1);
+      await expect((await import('../src/workers/emailWorker.js')).createEmailProcessor(options)(job!)).rejects.toThrow('automatic send prohibited');
+      expect(deliver).toHaveBeenCalledTimes(1);
+      expect(warn).toHaveBeenCalledWith('SMTP acceptance persistence failed',{emailId:id,code});
+      expect(JSON.stringify(warn.mock.calls)).not.toContain('private');
+    } finally { warn.mockRestore(); }
+  });
 });

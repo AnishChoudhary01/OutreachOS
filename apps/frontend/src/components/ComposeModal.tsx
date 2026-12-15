@@ -80,7 +80,6 @@ export function ComposeModal({ senders, selectedSenderId, onSenderChange, onSend
         <div className="compose-options"><label htmlFor="compose-delay">Delay between emails <input id="compose-delay" type="number" min="0" max="86400000" className="field" value={delay} onChange={(event) => setDelay(event.target.value)}/>ms</label><label htmlFor="compose-hourly">Hourly limit <input id="compose-hourly" type="number" min="1" max="100000" className="field" value={hourly} onChange={(event) => setHourly(event.target.value)}/></label></div>
         <label htmlFor="compose-body" className="sr-only">Email body</label><textarea id="compose-body" className="compose-body" maxLength={100000} value={body} onChange={(event) => setBody(event.target.value)} placeholder="Type Your Reply..."/>
         <AttachmentPicker value={attachmentIds} onChange={setAttachmentIds} disabled={busy || frozen || accepted} onBusyChange={setAttachmentsBusy}/>
-        <p className="compose-hint compose-time-hint">Your local time · {Intl.DateTimeFormat().resolvedOptions().timeZone}. Sender and deployment limits can defer later sends.</p>
       </fieldset>
       <div className="compose-actions"><button type="button" className="ghost" onClick={onClose} disabled={busy || attachmentsBusy}>Cancel</button></div>
     </form>

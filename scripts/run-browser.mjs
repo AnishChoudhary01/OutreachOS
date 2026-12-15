@@ -1,6 +1,7 @@
 import { readFileSync, mkdirSync } from 'node:fs';
 import { spawn, fork, spawnSync } from 'node:child_process';
 import { randomUUID, randomBytes } from 'node:crypto';
+import { fileURLToPath } from 'node:url';
 import { parse } from 'dotenv';
 import { assertIntegrationEnvironment } from '../apps/backend/src/config/integrationGuard.ts';
 const isolated = parse(readFileSync('.env.integration'));
@@ -19,6 +20,7 @@ const { emailQueue } = await import('../apps/backend/src/queues/emailQueue.ts');
 const { closeRedisConnections } = await import('../apps/backend/src/queues/redis.ts');
 const { elastic, assertTestIndex } = await import('../apps/backend/src/services/search.ts');
 const users = []; let backend; let frontend; let exitCode = 1;
+const browserOutput = fileURLToPath(new URL('../artifacts/browser-verification/current/frontend/', import.meta.url));
 const waitExit = (child) => new Promise((resolve) => { if (child.exitCode !== null) return resolve(); child.once('exit', resolve); });
 try {
   mkdirSync('artifacts/browser-verification/current', { recursive: true });
@@ -39,9 +41,10 @@ try {
   backend.stdout.on('data',()=>{});
   backend.stderr.on('data',(chunk)=>{ for(const line of chunk.toString().split(/\r?\n/)) if(/^API failure code: [A-Za-z0-9_]+$/.test(line)) process.stderr.write(line+'\n'); });
   await new Promise((resolve,reject)=>{ const timer=setTimeout(()=>reject(new Error('Isolated browser API startup timed out')),30000); backend.once('message',()=>{clearTimeout(timer);resolve();}); backend.once('exit',()=>{clearTimeout(timer);reject(new Error('Isolated browser API did not start'));}); });
-  const built = spawnSync(process.execPath, ['scripts/build-frontend.mjs'], { env: { ...process.env, NODE_ENV: 'production' }, stdio: 'pipe' });
+  // Keep the isolated API URL out of the running application's production bundle.
+  const built = spawnSync(process.execPath, ['--input-type=module', '-e', "import { build } from 'vite'; await build({ configFile: 'apps/frontend/vite.config.ts', build: { outDir: process.env.BROWSER_BUILD_DIR } });"], { env: { ...process.env, NODE_ENV: 'production', BROWSER_BUILD_DIR: browserOutput }, stdio: 'pipe' });
   if (built.status !== 0) throw new Error('Isolated browser production build failed');
-  frontend = spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','apps/frontend/vite.config.ts','--host','127.0.0.1','--port','5174','--strictPort'],{env:process.env,stdio:['ignore','pipe','pipe']});
+  frontend = spawn(process.execPath,['node_modules/vite/bin/vite.js','preview','--config','apps/frontend/vite.config.ts','--outDir',browserOutput,'--host','127.0.0.1','--port','5174','--strictPort'],{env:process.env,stdio:['ignore','pipe','pipe']});
   frontend.stdout.on('data',()=>{}); frontend.stderr.on('data',()=>{});
   let ready=false; for(let i=0;i<100;i++){try{if((await fetch('http://127.0.0.1:5174')).ok){ready=true;break;}}catch{} await new Promise(r=>setTimeout(r,100));} if(!ready)throw new Error('Isolated browser frontend did not start');
   const test = spawn(process.execPath,['node_modules/@playwright/test/cli.js','test',...process.argv.slice(2)],{env:process.env,stdio:'inherit'});
