@@ -44,7 +44,9 @@ describe.skipIf(!enabled)('Rate limiting isolated quotas, spacing and SMTP accou
   function controller(options: Partial<Parameters<typeof makeRate>[0]> = {}) { return makeRate({ redis, namespace, ...options }); }
   function docker(action: 'stop' | 'start' | 'restart') {
     assertIntegrationEnvironment(process.env);
-    execFileSync('docker', ['compose', '-p', 'outreachos-integration', '--env-file', '.env.integration', '-f', 'docker-compose.integration.yml', action, 'redis'], { stdio: 'pipe', timeout: 60000 });
+    const project = process.env.COMPOSE_PROJECT_NAME || 'outreachos-integration';
+    if (!/^outreachos-integration(?:-[a-z0-9-]+)?$/.test(project)) throw new Error('Refusing outage injection outside integration projects');
+    execFileSync('docker', ['compose', '-p', project, '--env-file', '.env.integration', '-f', 'docker-compose.integration.yml', action, 'redis'], { stdio: 'pipe', timeout: 60000 });
   }
   async function addSender(label: string, limit = 100, delay = 0) {
     const result = await db.sender.create({ data: { ownerId: owner, name: label, email: `${randomUUID()}@rate-limiting.test`, maxEmailsPerHour: limit, minDelayMs: delay } });

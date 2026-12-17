@@ -1,0 +1,203 @@
+name: ${COMPOSE_PROJECT_NAME:?Set a dedicated production project name}
+x-logging: &logging
+  driver: json-file
+  options: {max-size: "10m", max-file: "3"}
+x-app-environment: &app-environment
+  NODE_ENV: production
+  PORT: "4000"
+  DEPLOYMENT_KIND: ${DEPLOYMENT_KIND:-production}
+  DEPLOYMENT_PROJECT: ${COMPOSE_PROJECT_NAME}
+  POSTGRES_USER: ${POSTGRES_USER:-outreachos}
+  POSTGRES_APP_USER: ${POSTGRES_APP_USER:-outreachos_runtime}
+  POSTGRES_DB: ${POSTGRES_DB:-outreachos}
+  DATABASE_CONNECTION_LIMIT: ${DATABASE_CONNECTION_LIMIT:-3}
+  FRONTEND_ORIGIN: ${PUBLIC_ORIGIN:?Set the public HTTPS origin}
+  COOKIE_SECURE: "true"
+  REDIS_HOST: redis
+  REDIS_PORT: "6379"
+  ELASTICSEARCH_URL: http://elasticsearch:9200
+  ELASTICSEARCH_USERNAME: outreachos_app
+  ELASTICSEARCH_INDEX: ${ELASTICSEARCH_INDEX:-outreachos-emails-v2}
+  QUEUE_NAME: ${QUEUE_NAME:-outreachos-emails}
+  RATE_LIMIT_NAMESPACE: ${RATE_LIMIT_NAMESPACE:-outreachos:limits:v3}
+  WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-2}
+  MIN_DELAY_BETWEEN_EMAILS_MS: ${MIN_DELAY_BETWEEN_EMAILS_MS:-2000}
+  MAX_EMAILS_PER_HOUR_PER_SENDER: ${MAX_EMAILS_PER_HOUR_PER_SENDER:-100}
+  MAX_EMAILS_PER_HOUR_GLOBAL: ${MAX_EMAILS_PER_HOUR_GLOBAL:-1000}
+  DELIVERY_LEASE_MS: "60000"
+  GOOGLE_CLIENT_ID: ${GOOGLE_CLIENT_ID:-}
+  GOOGLE_REDIRECT_URI: ${PUBLIC_ORIGIN}/api/auth/google/callback
+  SLACK_CLIENT_ID: ${SLACK_CLIENT_ID:-}
+  SLACK_REDIRECT_URI: ${PUBLIC_ORIGIN}/api/auth/slack/callback
+  BULL_BOARD_ADMIN_EMAILS: ${BULL_BOARD_ADMIN_EMAILS:-}
+x-app-secrets: &app-secrets
+  - postgres_app_password
+  - redis_password
+  - elasticsearch_app_password
+  - session_secret
+  - smtp_encryption_key
+  - token_encryption_key
+  - google_client_secret
+  - slack_client_secret
+x-app: &app
+  environment: *app-environment
+  secrets: *app-secrets
+  networks: [data, egress]
+  init: true
+  read_only: true
+  tmpfs: [/tmp]
+  cap_drop: [ALL]
+  security_opt: [no-new-privileges:true]
+  restart: unless-stopped
+  stop_grace_period: 120s
+  logging: *logging
+
+services:
+  postgres:
+    image: postgres:16-alpine@sha256:721873c34ceb9f8d8fc265984940dc982404c105f19ad51be9fdc5970a6080ea
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-outreachos}
+      POSTGRES_DB: ${POSTGRES_DB:-outreachos}
+      POSTGRES_PASSWORD_FILE: /run/secrets/postgres_password
+    secrets: [postgres_password]
+    volumes: [postgres-data:/var/lib/postgresql/data]
+    networks: [data]
+    mem_limit: 768m
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U "$$POSTGRES_USER" -d "$$POSTGRES_DB"']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  redis:
+    image: redis:7-alpine@sha256:858f009f9709ce576febc734aa78b8f6d624b82571f9ddb6bda4377c833b3499
+    entrypoint: [sh, /opt/outreachos/redis-entrypoint.sh]
+    secrets: [redis_password]
+    volumes:
+      - redis-data:/data
+      - ./deployment/redis-entrypoint.sh:/opt/outreachos/redis-entrypoint.sh:ro
+      - ./deployment/redis-restore.sh:/opt/outreachos/redis-restore.sh:ro
+    networks: [data]
+    mem_limit: 256m
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$(cat /run/secrets/redis_password)" redis-cli ping | grep -q PONG']
+      interval: 10s
+      timeout: 5s
+      retries: 12
+  elasticsearch:
+    image: docker.elastic.co/elasticsearch/elasticsearch:8.19.26@sha256:d71769f4e1145dca3794a04ddcd67e12f1299048b3232025e55feda799904a5d
+    entrypoint: [sh, /opt/outreachos/elasticsearch-entrypoint.sh]
+    command: [eswrapper]
+    environment:
+      discovery.type: single-node
+      cluster.name: outreachos-production
+      xpack.security.enabled: "true"
+      xpack.security.http.ssl.enabled: "false"
+      xpack.security.enrollment.enabled: "false"
+      xpack.ml.enabled: "false"
+      ELASTIC_PASSWORD_FILE: /run/secrets/elasticsearch_password
+      ES_JAVA_OPTS: ${ES_JAVA_OPTS:--Xms1g -Xmx1g}
+    secrets: [elasticsearch_password]
+    volumes:
+      - elasticsearch-data:/usr/share/elasticsearch/data
+      - ./deployment/elasticsearch-entrypoint.sh:/opt/outreachos/elasticsearch-entrypoint.sh:ro
+    networks: [data]
+    mem_limit: 2g
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, 'printf ''user = "elastic:%s"\n'' "$$(cat /run/secrets/elasticsearch_password)" | curl --config - --fail --silent ''http://localhost:9200/_cluster/health?wait_for_status=yellow&timeout=5s'' > /dev/null']
+      interval: 15s
+      timeout: 10s
+      retries: 20
+      start_period: 60s
+  api:
+    <<: *app
+    image: outreachos-api:${RELEASE_ID:?Set immutable release ID}
+    build: {context: ., dockerfile: deployment/Dockerfile.backend, target: api}
+    mem_limit: 512m
+    depends_on:
+      postgres: {condition: service_healthy}
+      redis: {condition: service_healthy}
+      elasticsearch: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, deployment/runtime.mjs, health]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 30s
+  worker:
+    <<: *app
+    image: outreachos-worker:${RELEASE_ID}
+    build: {context: ., dockerfile: deployment/Dockerfile.backend, target: worker}
+    profiles: [delivery]
+    mem_limit: 768m
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD, node, deployment/runtime.mjs, health-worker]
+      interval: 30s
+      timeout: 15s
+      retries: 5
+      start_period: 30s
+  migrate:
+    <<: *app
+    image: outreachos-migrate:${RELEASE_ID}
+    build: {context: ., dockerfile: deployment/Dockerfile.backend, target: migrate}
+    profiles: [operations]
+    restart: "no"
+    read_only: false
+    mem_limit: 512m
+    secrets: [postgres_password, postgres_app_password, redis_password, elasticsearch_app_password, elasticsearch_password, session_secret, smtp_encryption_key, token_encryption_key, google_client_secret, slack_client_secret]
+  frontend:
+    image: outreachos-frontend:${RELEASE_ID}
+    build: {context: ., dockerfile: deployment/Dockerfile.frontend}
+    environment:
+      APP_DOMAIN: ${APP_DOMAIN:?Set hostname}
+      PUBLIC_ORIGIN: ${PUBLIC_ORIGIN}
+      ACME_EMAIL: ${ACME_EMAIL:?Set certificate contact email}
+      CADDY_TLS_DIRECTIVE: ${CADDY_TLS_DIRECTIVE:-}
+    ports:
+      - ${HTTP_BIND:-0.0.0.0}:${HTTP_PORT:-80}:80
+      - ${HTTP_BIND:-0.0.0.0}:${HTTPS_PORT:-443}:443
+    networks: [egress]
+    volumes: [caddy-data:/data, caddy-config:/config]
+    mem_limit: 128m
+    restart: unless-stopped
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    logging: *logging
+    depends_on:
+      api: {condition: service_healthy}
+    healthcheck:
+      test: [CMD-SHELL, 'wget -q -O /dev/null http://127.0.0.1/_proxy/health']
+      interval: 20s
+      timeout: 5s
+      retries: 6
+
+networks:
+  data: {internal: true}
+  egress: {}
+volumes:
+  postgres-data: {}
+  redis-data: {}
+  elasticsearch-data: {}
+  caddy-data: {}
+  caddy-config: {}
+secrets:
+  postgres_password: {file: '${SECRETS_DIR:?Set private secrets directory}/postgres_password'}
+  postgres_app_password: {file: '${SECRETS_DIR}/postgres_app_password'}
+  redis_password: {file: '${SECRETS_DIR}/redis_password'}
+  elasticsearch_password: {file: '${SECRETS_DIR}/elasticsearch_password'}
+  elasticsearch_app_password: {file: '${SECRETS_DIR}/elasticsearch_app_password'}
+  session_secret: {file: '${SECRETS_DIR}/session_secret'}
+  smtp_encryption_key: {file: '${SECRETS_DIR}/smtp_encryption_key'}
+  token_encryption_key: {file: '${SECRETS_DIR}/token_encryption_key'}
+  google_client_secret: {file: '${SECRETS_DIR}/google_client_secret'}
+  slack_client_secret: {file: '${SECRETS_DIR}/slack_client_secret'}

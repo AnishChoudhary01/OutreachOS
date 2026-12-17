@@ -1,0 +1,49 @@
+{
+    email {$ACME_EMAIL}
+    auto_https disable_redirects
+}
+http://:80 {
+    handle /_proxy/health {
+        respond "ok" 200
+    }
+    handle {
+        redir {$PUBLIC_ORIGIN}{uri} permanent
+    }
+}
+https://{$APP_DOMAIN} {
+    {$CADDY_TLS_DIRECTIVE}
+    encode zstd gzip
+    request_body {
+        max_size 6MB
+    }
+    header {
+        X-Content-Type-Options nosniff
+        Referrer-Policy strict-origin-when-cross-origin
+        X-Frame-Options DENY
+        Content-Security-Policy "default-src 'self'; img-src 'self' blob: https:; style-src 'self' 'unsafe-inline'; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'"
+        -Server
+    }
+    @backend path /api/* /admin/queues /admin/queues/*
+    handle @backend {
+        reverse_proxy api:4000
+    }
+    # Public app information required for production OAuth consent screens.
+    @information path /about /privacy /terms
+    handle @information {
+        root * /srv-public
+        rewrite * {path}.html
+        file_server
+    }
+    # Search Console HTML ownership proofs only; never an application endpoint.
+    @ownership path_regexp ownership ^/google[a-f0-9]+\.html$
+    handle @ownership {
+        root * /data/site-verification
+        file_server
+    }
+    handle {
+        root * /srv
+        try_files {path} /index.html
+        header Cache-Control no-cache
+        file_server
+    }
+}

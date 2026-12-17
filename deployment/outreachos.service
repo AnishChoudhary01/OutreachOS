@@ -1,0 +1,17 @@
+[Unit]
+Description=OutreachOS production Compose application
+After=docker.service network-online.target
+Requires=docker.service
+RequiresMountsFor=/srv/outreachos
+
+[Service]
+Type=oneshot
+RemainAfterExit=yes
+WorkingDirectory=/opt/outreachos
+ExecStart=/usr/local/bin/node /opt/outreachos/deployment/manage.mjs up --env /etc/outreachos/production.env --execute --approved
+ExecStop=/usr/local/bin/node /opt/outreachos/deployment/manage.mjs stop --env /etc/outreachos/production.env --execute --approved
+TimeoutStartSec=300
+TimeoutStopSec=150
+
+[Install]
+WantedBy=multi-user.target

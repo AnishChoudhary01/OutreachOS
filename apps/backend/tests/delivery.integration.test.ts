@@ -50,7 +50,9 @@ describe.skipIf(!enabled)('Delivery reliability isolated PostgreSQL/Redis reliab
   async function expireChecks() { await db.emailQueueOutbox.updateMany({ where: { email: { ownerId: { in: owners } }, finishedAt: null }, data: { nextCheckAt: new Date(), leaseUntil: null } }); }
   function docker(action: 'stop' | 'start' | 'restart', service: 'redis' | 'postgres') {
     assertIntegrationEnvironment(process.env);
-    execFileSync('docker', ['compose', '-p', 'outreachos-integration', '--env-file', '.env.integration', '-f', 'docker-compose.integration.yml', action, service], { stdio: 'pipe', timeout: 60000 });
+    const project = process.env.COMPOSE_PROJECT_NAME || 'outreachos-integration';
+    if (!/^outreachos-integration(?:-[a-z0-9-]+)?$/.test(project)) throw new Error('Refusing outage injection outside integration projects');
+    execFileSync('docker', ['compose', '-p', project, '--env-file', '.env.integration', '-f', 'docker-compose.integration.yml', action, service], { stdio: 'pipe', timeout: 60000 });
   }
   async function child(mode: string) {
     const processChild = fork(fileURLToPath(new URL('./fixtures/process.ts', import.meta.url)), [mode], { execArgv: ['--import', 'tsx'], env: process.env, stdio: ['ignore', 'pipe', 'pipe', 'ipc'] });

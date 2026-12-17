@@ -1,0 +1,15 @@
+# syntax=docker/dockerfile:1
+ARG NODE_IMAGE=node:22-bookworm-slim@sha256:bb1bfa8eeb0ecbb463fc52f1b689d147b73f53cc57ab6cf0d22eb27504e27070
+FROM ${NODE_IMAGE} AS build
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY apps/frontend ./apps/frontend
+COPY scripts/build-frontend.mjs ./scripts/build-frontend.mjs
+ENV VITE_API_URL=/ NODE_ENV=production
+RUN node scripts/build-frontend.mjs
+FROM caddy:2-alpine@sha256:003a97808e781aa9f7e75cc2f43d34d461099031faf5e20faefb9f61126836f0
+COPY --from=build /app/apps/frontend/dist /srv
+COPY deployment/Caddyfile /etc/caddy/Caddyfile
+COPY deployment/public /srv-public
+EXPOSE 80 443

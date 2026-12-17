@@ -6,8 +6,10 @@ import { parse } from 'dotenv';
 import { assertIntegrationEnvironment } from '../apps/backend/src/config/integrationGuard.ts';
 const root = fileURLToPath(new URL('../', import.meta.url));
 const isolated = parse(readFileSync(new URL('../.env.integration', import.meta.url)));
+const composeProject = process.env.INTEGRATION_COMPOSE_PROJECT_NAME || 'outreachos-integration';
+if (!/^outreachos-integration(?:-[a-z0-9-]+)?$/.test(composeProject)) throw new Error('Refusing an unrecognized integration Compose project');
 // The existing queue prefix is a compatibility identifier, not a suite label.
-const env = { ...process.env, ...isolated, NODE_ENV: 'test', COMPOSE_PROJECT_NAME: 'outreachos-integration', INTEGRATION_RUN_AUTHORIZED: 'true', RUN_INTEGRATION_TESTS: 'true', QUEUE_NAME: `outreachos-integration-phase3-${randomUUID()}`, RATE_LIMIT_NAMESPACE: `outreachos-integration-rate-${randomUUID()}`, SMTP_ENCRYPTION_KEY: randomUUID() + randomUUID(), TOKEN_ENCRYPTION_KEY: randomUUID() + randomUUID(), ELASTICSEARCH_INDEX: `outreachos-integration-${randomUUID()}`, DELIVERY_LEASE_MS: '1500', DELIVERY_BACKOFF_MS: '100', RECONCILIATION_INTERVAL_MS: '100', QUEUE_RECHECK_MS: '200', MIN_DELAY_BETWEEN_EMAILS_MS: '0' };
+const env = { ...process.env, ...isolated, NODE_ENV: 'test', COMPOSE_PROJECT_NAME: composeProject, INTEGRATION_RUN_AUTHORIZED: 'true', RUN_INTEGRATION_TESTS: 'true', QUEUE_NAME: `outreachos-integration-phase3-${randomUUID()}`, RATE_LIMIT_NAMESPACE: `outreachos-integration-rate-${randomUUID()}`, SMTP_ENCRYPTION_KEY: randomUUID() + randomUUID(), TOKEN_ENCRYPTION_KEY: randomUUID() + randomUUID(), ELASTICSEARCH_INDEX: `outreachos-integration-${randomUUID()}`, DELIVERY_LEASE_MS: '1500', DELIVERY_BACKOFF_MS: '100', RECONCILIATION_INTERVAL_MS: '100', QUEUE_RECHECK_MS: '200', MIN_DELAY_BETWEEN_EMAILS_MS: '0' };
 const target = new URL(env.DATABASE_URL); target.searchParams.set('connection_limit', '4'); env.DATABASE_URL = target.toString();
 assertIntegrationEnvironment(env);
 // Retain the original selectors as aliases for existing automation.

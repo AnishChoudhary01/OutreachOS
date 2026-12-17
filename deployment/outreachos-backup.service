@@ -1,0 +1,11 @@
+[Unit]
+Description=Encrypted OutreachOS database and queue backup
+After=outreachos.service
+RequiresMountsFor=/srv/outreachos
+
+[Service]
+Type=oneshot
+WorkingDirectory=/opt/outreachos
+UMask=0077
+ExecStart=/usr/local/bin/node /opt/outreachos/deployment/manage.mjs backup --env /etc/outreachos/production.env --execute --approved
+TimeoutStartSec=600

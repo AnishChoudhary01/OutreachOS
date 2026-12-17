@@ -1,0 +1,6 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "outDir": "../dist", "rootDir": ".." },
+  "include": ["../apps/backend/src/**/*.ts"],
+  "exclude": ["../apps/backend/tests"]
+}
