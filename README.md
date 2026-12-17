@@ -272,19 +272,6 @@ npm run test:integration
 
 The deterministic test suite covers configuration, scheduling validation, recipient normalization, actual BullMQ ID validation, conservative SMTP failure classification, isolation guards, sender ownership, encryption helpers, authentication middleware, and frontend rendering/parsing. The guarded service suite covers durable handoff, 1,000 records, idempotency, delivery outcomes, ownership, and real isolated process/service restarts. PostgreSQL, Redis, Elasticsearch, OAuth, Slack, and SMTP tests require the corresponding services and valid credentials.
 
-## Known limitations
-
-- Infrastructure connectivity is checked independently with `npm run check:infra`. See the dated Google OAuth and Ethereal reports for completed live verification and outstanding multi-account coverage; live Slack OAuth and a genuine sender-limit alert are recorded in [Slack verification](docs/slack-oauth-and-notifications.md), including remaining limitations. See [the deployment guide](docs/deployment-guide.md), [Google OAuth](docs/google-oauth.md) and [Ethereal SMTP](docs/ethereal-smtp.md) for callbacks, credentials and dated live verification.
-- Boolean settings accept only literal `true` / `false`. Local SMTP 587 uses `false` with required STARTTLS; production requires secure cookies and HTTPS.
-- Root `.env` is shared by backend/worker and Vite (only `VITE_*` is exposed). Run Prisma/Compose commands from the repository root.
-- Legacy queue identities and undocumented attempts remain blocked for manual review. Distributed quotas and SMTP spacing use the rate-limiting policy; uncertain sender gates require review. Slack notification delivery and continuous indexing use durable notification and search outboxes.
-- The supplied Figma URL was inaccessible through the available inspection tool, so the frontend is a polished approximation rather than a pixel-verified reproduction.
-- Bull Board requires the administrator email allowlist to be configured explicitly.
-- Elasticsearch indexing is eventually consistent; API and worker consumers continuously drain durable indexing intent.
-- The frontend uses pagination and does not attempt to render thousands of email rows at once. Actual delivery of 1,000 emails through Ethereal is not required.
-
-Slack lifecycle, durable notification delivery, continuous search indexing, and safe deployment: [policy and operations](docs/slack-and-elasticsearch.md).
-
-Frontend, authentication, screenshot references, production bundle analysis and guarded browser tests: [frontend validation guide](docs/frontend-implementation.md).
+implementation.md).
 
 Documentation organization, compatibility exceptions and cleanup verification: [repository organization](docs/repository-organization.md).
